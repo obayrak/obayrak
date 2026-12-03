@@ -1,6 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* simbar: virtual clock for requestAnimationFrame. Every animation loop in this page
+   measures dt from the frame timestamp, so scaling that clock gives one speed control
+   and an exact pause/resume for all of them. */
+(function(){
+  if (window.__sbRAF) return;
+  var RAF = window.requestAnimationFrame.bind(window), CAF = window.cancelAnimationFrame.bind(window);
+  window.__sbRAF = RAF; window.__sbRate = 1; window.__sbFrozen = false;
+  var vT = null, lastReal = null, seq = 1e9, live = new Map(), running = null;
+  /* a callback that re-requests itself while it runs is an animation loop; while paused
+     (frozen) such loops are held back entirely, so nothing advances or redraws */
+  window.requestAnimationFrame = function(cb){
+    if (running === cb) cb.__sbLoop = true;
+    var id = ++seq;
+    var tick = function(ts){
+      if (lastReal === null) { lastReal = ts; vT = ts; }
+      else if (ts !== lastReal) { vT += (ts - lastReal) * (window.__sbFrozen ? 0 : window.__sbRate); lastReal = ts; }
+      if (window.__sbFrozen && cb.__sbLoop) { live.set(id, RAF(tick)); return; }
+      live.delete(id); var prev = running; running = cb;
+      try { cb(vT); } finally { running = prev; }
+    };
+    live.set(id, RAF(tick)); return id;
+  };
+  window.cancelAnimationFrame = function(id){
+    if (live.has(id)) { CAF(live.get(id)); live.delete(id); } else CAF(id);
+  };
+})();
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Differential Equations in Physics — Interactive Teaching Module</title>
@@ -411,6 +440,71 @@ canvas.anim {
   /* better alignment for multi-row */
   align-content: flex-start;
 }
+
+/* ===== readability pass ===== */
+:root { --text2:#a3b8d2; --text3:#8299b8; }
+body { line-height:1.62; }
+.card p, p { font-size:1rem; line-height:1.7; }
+.card ul li { font-size:0.98rem; line-height:1.65; }
+.sec-btn { font-size:0.88rem; }
+.sys-btn { font-size:0.92rem; }
+.tbl { font-size:0.95rem; }
+.tbl th { font-size:0.86rem; }
+.slider-row label { font-size:0.9rem; }
+.slider-row label .sval, .sval { font-size:0.88rem; }
+.ri-label { font-size:0.8rem; color:var(--text2); }
+.ri-val { font-size:1rem; }
+.param-name { font-size:0.95rem; }
+.param-unit { font-size:0.86rem; }
+.info-box { font-size:0.95rem; line-height:1.65; color:var(--text); }
+.badge { font-size:0.76rem; }
+.btn { font-size:0.88rem; }
+.step-label { font-size:0.8rem; }
+h3.sub { font-size:1.05rem; }
+.eq-box { font-size:1.08rem; }
+mjx-container { text-transform:none; letter-spacing:normal; }
+#sys-20 .s20-ctrlbar label { font-size:.86rem; color:#a3b8d2; }
+#sys-20 .s20-stab { font-size:.88rem; color:#a3b8d2; }
+
+/* ===== real-data overlay cards ===== */
+.rd-card { border-color: rgba(240,180,41,.35); margin-top:22px; }
+.rd-card .card-title { color: var(--amber); }
+.rd-ctrl { display:flex; flex-wrap:wrap; align-items:center; gap:10px 22px; margin:10px 0 12px; }
+.rd-ctrl .slider-row { margin-bottom:0; }
+.rd-chk { display:flex; align-items:center; gap:8px; color:var(--text2); font-size:.92rem; }
+.rd-res { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px 18px; margin-top:12px; }
+.rd-card select { -webkit-appearance:none; appearance:none; background:var(--bg3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238299b8'/%3E%3C/svg%3E") no-repeat right 10px center !important; padding-right:28px !important; color:var(--text) !important; color-scheme:dark; }
+.rd-card .tbl th { text-transform:none; letter-spacing:0; }
+.rd-src { font-size:.84rem !important; color:var(--text3) !important; margin-top:10px; }
+
+/* ===== unified simulation control bar ===== */
+.sb-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; background:var(--bg2);
+  border:1px solid var(--border2); border-radius:10px; padding:10px 14px; margin:0 0 14px; position:sticky; top:0; z-index:20; }
+.sb-bar .btn { margin:0; font-size:.92rem; padding:7px 16px; }
+.sb-play { min-width:112px; justify-content:center; }
+.sb-speed { display:flex; align-items:center; gap:8px; color:var(--text2); font-size:.9rem; }
+.sb-speed input { width:110px; accent-color:var(--cyan); }
+.sb-speed b { color:var(--cyan); font-family:'Cascadia Code','Consolas',monospace; min-width:40px; }
+.sb-scrubw { flex:1 1 220px; display:flex; align-items:center; gap:10px; min-width:200px; }
+.sb-scrub { flex:1; accent-color:var(--amber); }
+.sb-time { color:var(--amber); font-family:'Cascadia Code','Consolas',monospace; font-size:.92rem; white-space:nowrap; }
+.sb-note { color:var(--text2); font-size:.9rem; }
+.sb-read { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; margin:6px 2px 10px; padding:6px 12px;
+  background:var(--bg3); border:1px solid var(--border); border-radius:8px; font-size:.88rem; color:var(--text2); min-height:34px; }
+.sb-read .t { color:var(--amber); font-family:'Cascadia Code','Consolas',monospace; font-weight:700; }
+.sb-read .v { color:var(--text); font-family:'Cascadia Code','Consolas',monospace; }
+.sb-read i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+.sb-hint { color:var(--text3); font-style:italic; }
+.sb-anim { display:block; width:100%; background:#0d1117; border:1px solid var(--border); border-radius:10px; margin-bottom:12px; }
+.sb-hidden { display:none !important; }
+.sb-ov { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; z-index:5; }
+.sb-line { position:absolute; width:0; border-left:2px dotted #f0b429; }
+.sb-dot { position:absolute; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; border:2px solid #0a1220; box-shadow:0 0 0 1px rgba(255,255,255,.5); }
+.sb-dot.big { width:15px; height:15px; margin:-7.5px 0 0 -7.5px; }
+
+.sb-presets { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.sb-pre-h { width:100%; color:var(--text2); font-size:.82rem; text-transform:uppercase; letter-spacing:.06em; margin-bottom:2px; }
+.sb-presets .btn { font-size:.8rem; padding:4px 9px; margin:0; }
 </style>
 <script src="../../theme.js"></script>
 </head>
@@ -515,9 +609,9 @@ canvas.anim {
         </div>
       </div>
       <h3 class="sub">Physical Parameters</h3>
-      <div class="param-entry"><span class="param-sym">m</span><span class="param-name">Mass of the object</span><span class="param-unit">kg</span></div>
-      <div class="param-entry"><span class="param-sym">g</span><span class="param-name">Gravitational acceleration (≈ 9.81 on Earth)</span><span class="param-unit">m/s²</span></div>
-      <div class="param-entry"><span class="param-sym">b</span><span class="param-name">Linear drag coefficient (Stokes drag: $b = 6\pi\eta r$)</span><span class="param-unit">kg/s</span></div>
+      <div class="param-entry"><span class="param-sym">$m$</span><span class="param-name">Mass of the object</span><span class="param-unit">kg</span></div>
+      <div class="param-entry"><span class="param-sym">$g$</span><span class="param-name">Gravitational acceleration (≈ 9.81 on Earth)</span><span class="param-unit">m/s²</span></div>
+      <div class="param-entry"><span class="param-sym">$b$</span><span class="param-name">Linear drag coefficient (Stokes drag: $b = 6\pi\eta r$)</span><span class="param-unit">kg/s</span></div>
       <div class="param-entry"><span class="param-sym">$v_T$</span><span class="param-name">Terminal velocity $v_T = mg/b$</span><span class="param-unit">m/s</span></div>
       <div class="param-entry"><span class="param-sym">$\tau$</span><span class="param-name">Time constant $\tau = m/b$ (time to reach $63\%$ of $v_T$)</span><span class="param-unit">s</span></div>
       <h3 class="sub">Regimes &amp; Real-World Systems</h3>
@@ -646,13 +740,13 @@ canvas.anim {
         <div class="slider-row"><label><span>Drag $b$ (kg/s)</span><span class="sval" id="s1-b-v">0.5</span></label><input type="range" id="s1-b" min="0.01" max="5" step="0.05" value="0.5"></div>
         <div class="slider-row"><label><span>Initial vel $v_0$ (m/s)</span><span class="sval" id="s1-v0-v">0.0</span></label><input type="range" id="s1-v0" min="-20" max="20" step="0.5" value="0"></div>
         <div class="slider-row"><label><span>Step size $h$ (s)</span><span class="sval" id="s1-h-v">0.1</span></label><input type="range" id="s1-h" min="0.01" max="1.0" step="0.01" value="0.1"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s1-g-v">9.81</span></label><input type="range" id="s1-g" min="1" max="25" step="0.5" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s1-g-v">9.81</span></label><input type="range" id="s1-g" min="1" max="25" step="0.01" value="9.81"></div>
         <button class="btn btn-primary" onclick="runFalling()">▶ Run</button>
         <button class="btn btn-sec" onclick="resetFalling()">↺ Reset</button>
         <div class="regime-indicator" id="s1-regime">
           <div class="ri-label">Terminal Velocity</div>
           <div class="ri-val" id="s1-vt">— m/s</div>
-          <div class="ri-label" style="margin-top:8px;">Time Constant τ</div>
+          <div class="ri-label" style="margin-top:8px;">Time Constant $\tau$</div>
           <div class="ri-val" id="s1-tau">— s</div>
           <div class="ri-label" style="margin-top:8px;">Euler Max Error</div>
           <div class="ri-val" id="s1-err">—</div>
@@ -663,6 +757,18 @@ canvas.anim {
         <div class="plot-panel" id="s1-plot2" style="min-height:280px;margin-top:12px;"></div>
       </div>
     </div>
+<div class="card rd-card" id="rd1">
+  <div class="card-title"><span class="icon">📏</span> Real Data — Terminal Velocity of Raindrops</div>
+  <p>Gunn &amp; Kinzer (1949) dropped water drops of known size through still air and timed them. The points below are their measured terminal speeds. Compare them with three drag models for a sphere of diameter $d$:</p>
+  <div class="eq-box green">$$\text{Stokes (linear): } v_T=\frac{\rho_w g d^2}{18\eta}\qquad \text{Quadratic: } v_T=\sqrt{\frac{4\rho_w g d}{3\rho_a C_d}}\qquad \text{Both: } 3\pi\eta d\,v+\tfrac12\rho_a C_d\tfrac{\pi d^2}{4}v^2=mg$$</div>
+  <div class="rd-ctrl">
+    <div class="slider-row" style="min-width:230px"><label><span>Drag coefficient $C_d$</span><span class="sval" id="rd1-cd-v">0.47</span></label><input type="range" id="rd1-cd" min="0.2" max="1.2" step="0.01" value="0.47" oninput="rd1Run()"></div>
+    <label class="rd-chk"><input type="checkbox" id="rd1-log" checked onchange="rd1Run()"> Log–log axes</label>
+  </div>
+  <div class="plot-panel" id="rd1-plot" style="min-height:380px"></div>
+  <div class="info-box" id="rd1-note"></div>
+  <p class="rd-src">Source: R. Gunn &amp; G. D. Kinzer, “The terminal velocity of fall for water droplets in stagnant air,” <i>J. Meteorology</i> 6, 243–248 (1949). Air at 20 °C, 1 atm ($\eta=1.81\times10^{-5}$ Pa·s, $\rho_a=1.20$ kg/m³).</p>
+</div>
   </div>
 
 </div><!-- /sys-1 -->
@@ -695,9 +801,9 @@ canvas.anim {
         </div>
       </div>
       <h3 class="sub">Key Parameters</h3>
-      <div class="param-entry"><span class="param-sym">m</span><span class="param-name">Mass</span><span class="param-unit">kg</span></div>
-      <div class="param-entry"><span class="param-sym">k</span><span class="param-name">Spring constant (stiffness)</span><span class="param-unit">N/m</span></div>
-      <div class="param-entry"><span class="param-sym">b</span><span class="param-name">Damping coefficient</span><span class="param-unit">N·s/m</span></div>
+      <div class="param-entry"><span class="param-sym">$m$</span><span class="param-name">Mass</span><span class="param-unit">kg</span></div>
+      <div class="param-entry"><span class="param-sym">$k$</span><span class="param-name">Spring constant (stiffness)</span><span class="param-unit">N/m</span></div>
+      <div class="param-entry"><span class="param-sym">$b$</span><span class="param-name">Damping coefficient</span><span class="param-unit">N·s/m</span></div>
       <div class="param-entry"><span class="param-sym">$\omega_0$</span><span class="param-name">Natural frequency $\omega_0 = \sqrt{k/m}$</span><span class="param-unit">rad/s</span></div>
       <div class="param-entry"><span class="param-sym">$\zeta$</span><span class="param-name">Damping ratio $\zeta = b/(2\sqrt{mk}) = b/(2m\omega_0)$</span><span class="param-unit">dimensionless</span></div>
       <div class="param-entry"><span class="param-sym">$\gamma$</span><span class="param-name">Decay rate $\gamma = b/(2m)$</span><span class="param-unit">1/s</span></div>
@@ -762,7 +868,7 @@ canvas.anim {
         <div class="regime-indicator">
           <div class="ri-label">Regime</div>
           <div class="ri-val" id="s2-regime">—</div>
-          <div class="ri-label" style="margin-top:6px;">ω₀ / ω_d / ζ</div>
+          <div class="ri-label" style="margin-top:6px;">$\omega_0$ / $\omega_d$ / $\zeta$</div>
           <div class="ri-val" id="s2-info" style="font-size:0.78rem;">—</div>
         </div>
       </div>
@@ -806,7 +912,7 @@ canvas.anim {
   <div class="sec-content" id="s3-deriv">
     <div class="card">
       <div class="card-title"><span class="icon">∂</span> Derivation from Rotational Dynamics</div>
-      <div class="step" data-n="1"><div class="step-label">Torque = Iα</div><div class="eq-box">$$-mgL\sin\theta = mL^2\,\ddot{\theta}$$</div></div>
+      <div class="step" data-n="1"><div class="step-label">Torque $= I\alpha$</div><div class="eq-box">$$-mgL\sin\theta = mL^2\,\ddot{\theta}$$</div></div>
       <div class="step" data-n="2"><div class="step-label">Simplify</div><div class="eq-box amber">$$\ddot{\theta} + \frac{g}{L}\sin\theta = 0$$</div></div>
       <div class="step" data-n="3"><div class="step-label">Exact Period</div><div class="eq-box purple">$$T = 4\sqrt{\frac{L}{g}}\,K\!\left(\sin\frac{\theta_0}{2}\right)$$</div></div>
     </div>
@@ -831,13 +937,13 @@ canvas.anim {
         <div class="slider-row"><label><span>Length $L$ (m)</span><span class="sval" id="s3-L-v">1.0</span></label><input type="range" id="s3-L" min="0.1" max="4" step="0.1" value="1"></div>
         <div class="slider-row"><label><span>Angle $\theta_0$ (°)</span><span class="sval" id="s3-th0-v">30</span></label><input type="range" id="s3-th0" min="1" max="179" step="1" value="30"></div>
         <div class="slider-row"><label><span>Init. ang. vel (rad/s)</span><span class="sval" id="s3-om0-v">0.0</span></label><input type="range" id="s3-om0" min="-5" max="5" step="0.1" value="0"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s3-g-v">9.81</span></label><input type="range" id="s3-g" min="1" max="25" step="0.5" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s3-g-v">9.81</span></label><input type="range" id="s3-g" min="1" max="25" step="0.01" value="9.81"></div>
         <button class="btn btn-primary" onclick="runPendulum()">▶ Plot</button>
         <button class="btn btn-amber" onclick="startPendAnim()">▶ Animate</button>
         <button class="btn btn-sec" onclick="stopPendAnim()">■ Stop</button>
         <div class="regime-indicator">
           <div class="ri-label">Regime</div><div class="ri-val" id="s3-regime">—</div>
-          <div class="ri-label" style="margin-top:6px;">Period T / T₀</div><div class="ri-val" id="s3-period">—</div>
+          <div class="ri-label" style="margin-top:6px;">Period $T/T_0$</div><div class="ri-val" id="s3-period">—</div>
         </div>
         <canvas class="anim" id="s3-canvas" width="240" height="240" style="margin-top:12px;max-width:240px;"></canvas>
       </div>
@@ -905,7 +1011,7 @@ canvas.anim {
         <button class="btn btn-primary" onclick="runRLC()">▶ Run</button>
         <button class="btn btn-sec" onclick="runRLCImpedance()">📊 Impedance</button>
         <div class="regime-indicator">
-          <div class="ri-label">ω₀ (rad/s)</div><div class="ri-val" id="s4-w0">—</div>
+          <div class="ri-label">$\omega_{0}$ (rad/s)</div><div class="ri-val" id="s4-w0">—</div>
           <div class="ri-label" style="margin-top:6px;">Q-factor</div><div class="ri-val" id="s4-Q">—</div>
           <div class="ri-label" style="margin-top:6px;">Regime</div><div class="ri-val" id="s4-regime">—</div>
         </div>
@@ -947,9 +1053,9 @@ canvas.anim {
     <div class="sim-layout">
       <div class="ctrl-panel">
         <h3>⚙ Parameters</h3>
-        <div class="slider-row"><label><span>σ (Prandtl)</span><span class="sval" id="s5-sg-v">10.0</span></label><input type="range" id="s5-sg" min="0.5" max="30" step="0.5" value="10"></div>
-        <div class="slider-row"><label><span>ρ (Rayleigh)</span><span class="sval" id="s5-rh-v">28.0</span></label><input type="range" id="s5-rh" min="0.5" max="60" step="0.5" value="28"></div>
-        <div class="slider-row"><label><span>β (geometry)</span><span class="sval" id="s5-bt-v">2.67</span></label><input type="range" id="s5-bt" min="0.1" max="8" step="0.05" value="2.67"></div>
+        <div class="slider-row"><label><span>$\sigma$ (Prandtl)</span><span class="sval" id="s5-sg-v">10.0</span></label><input type="range" id="s5-sg" min="0.5" max="30" step="0.5" value="10"></div>
+        <div class="slider-row"><label><span>$\rho$ (Rayleigh)</span><span class="sval" id="s5-rh-v">28.0</span></label><input type="range" id="s5-rh" min="0.5" max="60" step="0.5" value="28"></div>
+        <div class="slider-row"><label><span>$\beta$ (geometry)</span><span class="sval" id="s5-bt-v">2.67</span></label><input type="range" id="s5-bt" min="0.1" max="8" step="0.05" value="2.67"></div>
         <div class="slider-row"><label><span>$x_0$</span><span class="sval" id="s5-x0-v">0.1</span></label><input type="range" id="s5-x0" min="-20" max="20" step="0.1" value="0.1"></div>
         <div class="slider-row"><label><span>$y_0$</span><span class="sval" id="s5-y0-v">0.0</span></label><input type="range" id="s5-y0" min="-30" max="30" step="0.5" value="0"></div>
         <div class="slider-row"><label><span>$z_0$</span><span class="sval" id="s5-z0-v">0.0</span></label><input type="range" id="s5-z0" min="0" max="50" step="0.5" value="0"></div>
@@ -957,7 +1063,7 @@ canvas.anim {
         <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2);"><input type="checkbox" id="s5-chaos" style="accent-color:var(--red);"> Show butterfly effect</label>
         <button class="btn btn-primary" onclick="runLorenz()">▶ Compute &amp; Plot</button>
         <button class="btn btn-amber" onclick="runLorenzTime()">📈 Time Series</button>
-        <div class="regime-indicator"><div class="ri-label">Regime (ρ)</div><div class="ri-val" id="s5-regime">—</div></div>
+        <div class="regime-indicator"><div class="ri-label">Regime ($\rho$)</div><div class="ri-val" id="s5-regime">—</div></div>
       </div>
       <div>
         <div class="plot-panel" id="s5-plot3d" style="min-height:480px;"></div>
@@ -1012,7 +1118,7 @@ canvas.anim {
         <button class="btn btn-sec" onclick="resetDecay()">↺ Reset</button>
         <div class="regime-indicator">
           <div class="ri-label">Half-Life $T_{1/2}$</div><div class="ri-val" id="s6-halflife">— s</div>
-          <div class="ri-label" style="margin-top:6px;">Mean Lifetime τ</div><div class="ri-val" id="s6-tau">— s</div>
+          <div class="ri-label" style="margin-top:6px;">Mean Lifetime $\tau$</div><div class="ri-val" id="s6-tau">— s</div>
           <div class="ri-label" style="margin-top:6px;">Initial Activity $A_0$</div><div class="ri-val" id="s6-A0">— Bq</div>
         </div>
       </div>
@@ -1074,7 +1180,7 @@ canvas.anim {
         <button class="btn btn-primary" onclick="runRC()">▶ Run</button>
         <button class="btn btn-sec" onclick="runRCFreq()">📊 Filter Response</button>
         <div class="regime-indicator">
-          <div class="ri-label">Time Constant τ = RC</div><div class="ri-val" id="s7-tau">— s</div>
+          <div class="ri-label">Time Constant $\tau = RC$</div><div class="ri-val" id="s7-tau">— s</div>
           <div class="ri-label" style="margin-top:6px;">Cutoff Freq $f_c$</div><div class="ri-val" id="s7-fc">— Hz</div>
           <div class="ri-label" style="margin-top:6px;">Initial Current $I_0$</div><div class="ri-val" id="s7-I0">— mA</div>
         </div>
@@ -1108,7 +1214,7 @@ canvas.anim {
     <div class="card">
       <div class="card-title"><span class="icon">∂</span> Derivation</div>
       <div class="step" data-n="1"><div class="step-label">Heat Transfer</div><div class="eq-box">$$\dot{Q} = hA(T - T_{\text{env}}) = -mC_p\frac{dT}{dt}$$</div></div>
-      <div class="step" data-n="2"><div class="step-label">Substitute θ = T − T_env</div><div class="eq-box green">$$\frac{d\theta}{dt} = -k\theta \implies \theta(t) = \theta_0\,e^{-kt}$$</div></div>
+      <div class="step" data-n="2"><div class="step-label">Substitute $\theta = T - T_{\text{env}}$</div><div class="eq-box green">$$\frac{d\theta}{dt} = -k\theta \implies \theta(t) = \theta_0\,e^{-kt}$$</div></div>
       <div class="step" data-n="3"><div class="step-label">Full Solution</div><div class="eq-box amber">$$T(t) = T_{\text{env}} + (T_0 - T_{\text{env}})\,e^{-kt}$$</div></div>
     </div>
   </div>
@@ -1133,8 +1239,8 @@ canvas.anim {
         <button class="btn btn-primary" onclick="runCooling()">▶ Run</button>
         <button class="btn btn-sec" onclick="resetCooling()">↺ Reset</button>
         <div class="regime-indicator">
-          <div class="ri-label">Time Constant τ = 1/k</div><div class="ri-val" id="s8-tau">— min</div>
-          <div class="ri-label" style="margin-top:6px;">Temp at τ</div><div class="ri-val" id="s8-Ttau">— °C</div>
+          <div class="ri-label">Time Constant $\tau = 1/k$</div><div class="ri-val" id="s8-tau">— min</div>
+          <div class="ri-label" style="margin-top:6px;">Temp at $\tau$</div><div class="ri-val" id="s8-Ttau">— °C</div>
           <div class="ri-label" style="margin-top:6px;">Scenario</div><div class="ri-val" id="s8-scenario">—</div>
         </div>
       </div>
@@ -1335,6 +1441,27 @@ canvas.anim {
         <div class="plot-panel" id="s9-plot2" style="min-height:280px;margin-top:12px;"></div>
       </div>
     </div>
+<div class="card rd-card" id="rd9">
+  <div class="card-title"><span class="icon">📏</span> Real Data — Does Growth Really Follow the Logistic Curve?</div>
+  <p>Fit $N(t)=\dfrac{K}{1+e^{-r(t-t^*)}}$ to real measurements by least squares and see how well it describes them, or how badly it predicts.</p>
+  <div class="rd-ctrl">
+    <label class="rd-chk">Dataset
+      <select id="rd9-ds" onchange="rd9Run()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.9rem">
+        <option value="yeast">Yeast culture (Carlson 1913)</option>
+        <option value="us">US population, census 1790–2020</option>
+      </select></label>
+    <div class="slider-row" id="rd9-yr-row" style="min-width:260px"><label><span>Fit only data up to</span><span class="sval" id="rd9-yr-v">1950</span></label><input type="range" id="rd9-yr" min="1850" max="2020" step="10" value="1950" oninput="rd9Run()"></div>
+  </div>
+  <div class="plot-panel" id="rd9-plot" style="min-height:380px"></div>
+  <div class="regime-indicator rd-res">
+    <div><div class="ri-label">Carrying capacity $K$</div><div class="ri-val" id="rd9-K">—</div></div>
+    <div><div class="ri-label">Growth rate $r$</div><div class="ri-val" id="rd9-r">—</div></div>
+    <div><div class="ri-label">Inflection $t^*$</div><div class="ri-val" id="rd9-t">—</div></div>
+    <div><div class="ri-label">$R^2$ (fitted points)</div><div class="ri-val" id="rd9-R2">—</div></div>
+  </div>
+  <div class="info-box" id="rd9-note"></div>
+  <p class="rd-src">Sources: yeast — T. Carlson, <i>Biochem. Z.</i> 57, 313 (1913), as tabulated by R. Pearl, <i>Q. Rev. Biol.</i> 2, 532 (1927); population — U.S. Census Bureau decennial counts.</p>
+</div>
   </div>
 
 </div><!-- /sys-9 -->
@@ -1519,6 +1646,26 @@ canvas.anim {
         <div class="plot-panel" id="s10-plot2" style="min-height:300px;margin-top:12px;"></div>
       </div>
     </div>
+<div class="card rd-card" id="rd10">
+  <div class="card-title"><span class="icon">📏</span> Real Data — Hudson's Bay Company Lynx &amp; Hare Pelts, 1900–1920</div>
+  <p>The fur-trading records of the Hudson's Bay Company are the classic test of the Lotka–Volterra model. Pelts traded per year (in thousands) stand in for the population sizes. <b>Fit</b> adjusts $\alpha,\beta,\gamma,\delta$ and the initial values to minimise the squared error.</p>
+  <div class="rd-ctrl">
+    <button class="btn btn-primary" onclick="rd10Fit()">⚙ Fit Lotka–Volterra to data</button>
+    <button class="btn btn-sec" onclick="rd10Use()">↗ Copy fitted values to the simulation</button>
+  </div>
+  <div class="plot-panel" id="rd10-plot1" style="min-height:360px"></div>
+  <div class="plot-panel" id="rd10-plot2" style="min-height:340px;margin-top:12px"></div>
+  <div class="regime-indicator rd-res">
+    <div><div class="ri-label">Prey birth $\alpha$</div><div class="ri-val" id="rd10-a">—</div></div>
+    <div><div class="ri-label">Predation $\beta$</div><div class="ri-val" id="rd10-b">—</div></div>
+    <div><div class="ri-label">Pred. growth $\delta$</div><div class="ri-val" id="rd10-d">—</div></div>
+    <div><div class="ri-label">Pred. death $\gamma$</div><div class="ri-val" id="rd10-g">—</div></div>
+    <div><div class="ri-label">Model period $2\pi/\sqrt{\alpha\gamma}$</div><div class="ri-val" id="rd10-T">—</div></div>
+    <div><div class="ri-label">RMS error</div><div class="ri-val" id="rd10-rms">—</div></div>
+  </div>
+  <div class="info-box">The data cycle with a period of about 10 years and the lynx peak lags the hare peak by 1–2 years, just as the model predicts. The fit is not perfect: real cycles vary in height, and in the phase plane the data loop around rather than retrace one closed orbit. Food supply for the hares, weather and trapping effort are all missing from the two-equation model.</div>
+  <p class="rd-src">Source: Hudson's Bay Company fur returns as compiled by C. Elton &amp; M. Nicholson, <i>J. Anim. Ecol.</i> 11, 215 (1942); the 1900–1920 series used in E. P. Odum, <i>Fundamentals of Ecology</i> (1953).</p>
+</div>
   </div>
 
 </div><!-- /sys-10 -->
@@ -1532,12 +1679,12 @@ canvas.anim {
   <div class="sec-content active" id="s11-theory">
     <div class="card">
       <div class="card-title"><span class="icon">⚡</span> Poisson Equation — Electrostatics</div>
-      <p>Poisson's equation relates the electric potential φ to the charge density ρ. It is the inhomogeneous form of Laplace's equation and governs electrostatic fields in a medium with permittivity ε.</p>
+      <p>Poisson's equation relates the electric potential $\varphi$ to the charge density $\rho$. It is the inhomogeneous form of Laplace's equation and governs electrostatic fields in a medium with permittivity $\varepsilon$.</p>
       <div class="eq-box amber">$$\nabla^2\varphi = -\frac{\rho}{\varepsilon}\quad\text{(general)}$$</div>
       <div class="eq-box green">$$\frac{d^2\varphi}{dx^2}=-\frac{\rho(x)}{\varepsilon}\quad\text{(1-D)}$$</div>
-      <div class="param-entry"><span class="param-sym">φ</span><span class="param-name">Electric potential</span><span class="param-unit">V</span></div>
-      <div class="param-entry"><span class="param-sym">ρ</span><span class="param-name">Free charge density</span><span class="param-unit">C/m³</span></div>
-      <div class="param-entry"><span class="param-sym">ε</span><span class="param-name">Permittivity ε = ε₀ε_r</span><span class="param-unit">F/m</span></div>
+      <div class="param-entry"><span class="param-sym">$\varphi$</span><span class="param-name">Electric potential</span><span class="param-unit">V</span></div>
+      <div class="param-entry"><span class="param-sym">$\rho$</span><span class="param-name">Free charge density</span><span class="param-unit">C/m³</span></div>
+      <div class="param-entry"><span class="param-sym">$\varepsilon$</span><span class="param-name">Permittivity $\varepsilon = \varepsilon_0\varepsilon_r$</span><span class="param-unit">F/m</span></div>
       <div class="param-entry"><span class="param-sym">$E$</span><span class="param-name">Electric field $\mathbf{E}=-\nabla\varphi$</span><span class="param-unit">V/m</span></div>
       <div class="param-entry"><span class="param-sym">$\mathbf{D}$</span><span class="param-name">Displacement field $\mathbf{D}=\varepsilon\mathbf{E}$</span><span class="param-unit">C/m²</span></div>
     </div>
@@ -1551,7 +1698,7 @@ canvas.anim {
         <div class="eq-box amber">$$\nabla\cdot\mathbf{E}=\frac{\rho}{\varepsilon}$$</div>
       </div>
       <div class="step" data-n="2">
-        <div class="step-label">Electrostatic field is irrotational ∇×E = 0, so define scalar potential</div>
+        <div class="step-label">Electrostatic field is irrotational, $\nabla\times\mathbf E = 0$, so define scalar potential</div>
         <div class="eq-box amber">$$\mathbf{E}=-\nabla\varphi$$</div>
       </div>
       <div class="step" data-n="3">
@@ -1559,7 +1706,7 @@ canvas.anim {
         <div class="eq-box green">$$\nabla\cdot(-\nabla\varphi)=\frac{\rho}{\varepsilon}\quad\Rightarrow\quad\nabla^2\varphi=-\frac{\rho}{\varepsilon}$$</div>
       </div>
       <div class="step" data-n="4">
-        <div class="step-label">When ρ = 0 (charge-free region), reduces to Laplace's equation</div>
+        <div class="step-label">When $\rho = 0$ (charge-free region), reduces to Laplace's equation</div>
         <div class="eq-box red">$$\nabla^2\varphi=0$$</div>
       </div>
     </div>
@@ -1570,9 +1717,9 @@ canvas.anim {
       <div class="card-title"><span class="icon">∫</span> Solutions</div>
       <p><strong>Point charge</strong> (Green's function in 3D free space):</p>
       <div class="eq-box green">$$\varphi(r)=\frac{q}{4\pi\varepsilon_0 r}$$</div>
-      <p><strong>Uniform slab</strong> of charge density ρ₀, thickness d (1-D, origin centred):</p>
+      <p><strong>Uniform slab</strong> of charge density $\rho_{0}$, thickness d (1-D, origin centred):</p>
       <div class="eq-box amber">$$\varphi(x)=-\frac{\rho_0}{2\varepsilon}x^2+C_1 x+C_2$$</div>
-      <p><strong>p-n junction depletion region</strong> (abrupt junction, donor N_D, acceptor N_A):</p>
+      <p><strong>p-n junction depletion region</strong> (abrupt junction, donor $N_{D}$, acceptor $N_{A}$):</p>
       <div class="eq-box green">$$\varphi(x)=\begin{cases}-\dfrac{qN_D}{2\varepsilon}(x+x_n)^2+V_{bi} & -x_n\le x\le 0\\[6pt]\dfrac{qN_A}{2\varepsilon}(x-x_p)^2 & 0\le x\le x_p\end{cases}$$</div>
       <p><strong>Built-in voltage</strong>:</p>
       <div class="eq-box red">$$V_{bi}=\frac{kT}{q}\ln\!\frac{N_A N_D}{n_i^2}$$</div>
@@ -1583,13 +1730,13 @@ canvas.anim {
     <div class="sim-layout">
       <div class="ctrl-panel">
         <h3>⚙ Parameters</h3>
-        <div class="slider-row"><label><span>Charge density ρ₀ (mC/m³)</span><span class="sval" id="s11-rho-v">10.0</span></label><input type="range" id="s11-rho" min="-50" max="50" step="1" value="10"></div>
-        <div class="slider-row"><label><span>Relative permittivity ε_r</span><span class="sval" id="s11-er-v">11.7</span></label><input type="range" id="s11-er" min="1" max="80" step="0.5" value="11.7"></div>
-        <div class="slider-row"><label><span>Domain length L (μm)</span><span class="sval" id="s11-L-v">1.00</span></label><input type="range" id="s11-L" min="0.1" max="5" step="0.1" value="1"></div>
-        <div class="slider-row"><label><span>Left BC φ(0) (V)</span><span class="sval" id="s11-V0-v">0.00</span></label><input type="range" id="s11-V0" min="-5" max="5" step="0.1" value="0"></div>
-        <div class="slider-row"><label><span>Right BC φ(L) (V)</span><span class="sval" id="s11-VL-v">1.00</span></label><input type="range" id="s11-VL" min="-5" max="5" step="0.1" value="1"></div>
+        <div class="slider-row"><label><span>Charge density $\rho_{0}$ (mC/m³)</span><span class="sval" id="s11-rho-v">10.0</span></label><input type="range" id="s11-rho" min="-50" max="50" step="1" value="10"></div>
+        <div class="slider-row"><label><span>Relative permittivity $\varepsilon_{r}$</span><span class="sval" id="s11-er-v">11.7</span></label><input type="range" id="s11-er" min="1" max="80" step="0.5" value="11.7"></div>
+        <div class="slider-row"><label><span>Domain length $L$ (μm)</span><span class="sval" id="s11-L-v">1.00</span></label><input type="range" id="s11-L" min="0.1" max="5" step="0.1" value="1"></div>
+        <div class="slider-row"><label><span>Left BC $\varphi(0)$ (V)</span><span class="sval" id="s11-V0-v">0.00</span></label><input type="range" id="s11-V0" min="-5" max="5" step="0.1" value="0"></div>
+        <div class="slider-row"><label><span>Right BC $\varphi(L)$ (V)</span><span class="sval" id="s11-VL-v">1.00</span></label><input type="range" id="s11-VL" min="-5" max="5" step="0.1" value="1"></div>
         <div style="margin-bottom:12px">
-          <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s11mode" value="uniform" checked> Uniform ρ</label>
+          <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s11mode" value="uniform" checked> Uniform $\rho$</label>
           <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s11mode" value="pn"> p-n Junction</label>
           <label style="font-size:.82rem"><input type="radio" name="s11mode" value="point"> Point Charge</label>
         </div>
@@ -1597,8 +1744,8 @@ canvas.anim {
         <button class="btn btn-sec" onclick="runPoissonEnergy()">📊 Field Energy</button>
         <div class="regime-indicator">
           <div class="ri-label">Peak |E| field</div><div class="ri-val" id="s11-Emax">—</div>
-          <div class="ri-label" style="margin-top:6px">Peak |φ|</div><div class="ri-val" id="s11-Vmax">—</div>
-          <div class="ri-label" style="margin-top:6px">Energy density u = ½εE²</div><div class="ri-val" id="s11-u">—</div>
+          <div class="ri-label" style="margin-top:6px">Peak $|\varphi|$</div><div class="ri-val" id="s11-Vmax">—</div>
+          <div class="ri-label" style="margin-top:6px">Energy density $u = \tfrac12\varepsilon E^2$</div><div class="ri-val" id="s11-u">—</div>
         </div>
       </div>
       <div>
@@ -1874,7 +2021,7 @@ canvas.anim {
 
       <h3 class="sub">Regimes &amp; Real-World Examples</h3>
       <table class="tbl">
-        <tr><th>Regime</th><th>Temperature</th><th>Peak λ</th><th>Example</th></tr>
+        <tr><th>Regime</th><th>Temperature</th><th>Peak $\lambda$</th><th>Example</th></tr>
         <tr><td><span class="badge purple">Microwave / Far-IR</span></td><td>$T \sim 3\ \text{K}$</td><td>$\sim1\ \text{mm}$</td><td>Cosmic Microwave Background</td></tr>
         <tr><td><span class="badge blue">Thermal IR</span></td><td>$T \sim 300\ \text{K}$</td><td>$\sim9.7\ \mu\text{m}$</td><td>Human body, room-temperature objects</td></tr>
         <tr><td><span class="badge amber">Near-IR / Red glow</span></td><td>$T \sim 1000\ \text{K}$</td><td>$\sim2.9\ \mu\text{m}$</td><td>Cooling embers, incandescent filament</td></tr>
@@ -2177,8 +2324,8 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
         <div class="slider-row"><label><span>Mass $m_2$ (kg)</span><span class="sval" id="s14-m2-v">1.0</span></label><input type="range" id="s14-m2" min="0.1" max="5" step="0.1" value="1"></div>
         <div class="slider-row"><label><span>Angle $\theta_{1,0}$ (°)</span><span class="sval" id="s14-th1-v">120</span></label><input type="range" id="s14-th1" min="-179" max="179" step="1" value="120"></div>
         <div class="slider-row"><label><span>Angle $\theta_{2,0}$ (°)</span><span class="sval" id="s14-th2-v">-30</span></label><input type="range" id="s14-th2" min="-179" max="179" step="1" value="-30"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s14-g-v">9.81</span></label><input type="range" id="s14-g" min="1" max="25" step="0.5" value="9.81"></div>
-        <label style="font-size:.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2)"><input type="checkbox" id="s14-chaos" style="accent-color:var(--red)"> Show shadow trajectory (ε = 0.001°)</label>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s14-g-v">9.81</span></label><input type="range" id="s14-g" min="1" max="25" step="0.01" value="9.81"></div>
+        <label style="font-size:.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2)"><input type="checkbox" id="s14-chaos" style="accent-color:var(--red)"> Show shadow trajectory ($\varepsilon = 0.001^\circ$)</label>
         <label style="font-size:.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2)"><input type="checkbox" id="s14-trail" style="accent-color:var(--purple)" checked> Show bob-2 trail</label>
         <button class="btn btn-primary" onclick="runDP()">▶ Plot</button>
         <button class="btn btn-amber" onclick="startDPAnim()">▶ Animate</button>
@@ -2212,11 +2359,11 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
       <div class="card-title"><span class="icon">💰</span> Interest — Simple, Compound &amp; Continuous</div>
       <p>Interest models describe how principal grows over time. The compounding frequency dramatically affects total return.</p>
       <div class="eq-box amber">$$A(t)=P\left(1+\frac{r}{n}\right)^{nt}\quad\text{(compound)}$$</div>
-      <div class="param-entry"><span class="param-sym">P</span><span class="param-name">Principal (initial investment)</span><span class="param-unit">$</span></div>
-      <div class="param-entry"><span class="param-sym">r</span><span class="param-name">Annual interest rate</span><span class="param-unit">%</span></div>
-      <div class="param-entry"><span class="param-sym">n</span><span class="param-name">Compounding periods per year</span><span class="param-unit">—</span></div>
-      <div class="param-entry"><span class="param-sym">t</span><span class="param-name">Time in years</span><span class="param-unit">yr</span></div>
-      <div class="param-entry"><span class="param-sym">A</span><span class="param-name">Final amount</span><span class="param-unit">$</span></div>
+      <div class="param-entry"><span class="param-sym">$P$</span><span class="param-name">Principal (initial investment)</span><span class="param-unit">\$</span></div>
+      <div class="param-entry"><span class="param-sym">$r$</span><span class="param-name">Annual interest rate</span><span class="param-unit">%</span></div>
+      <div class="param-entry"><span class="param-sym">$n$</span><span class="param-name">Compounding periods per year</span><span class="param-unit">—</span></div>
+      <div class="param-entry"><span class="param-sym">$t$</span><span class="param-name">Time in years</span><span class="param-unit">yr</span></div>
+      <div class="param-entry"><span class="param-sym">$A$</span><span class="param-name">Final amount</span><span class="param-unit">\$</span></div>
     </div>
   </div>
   <div class="sec-content" id="s15-deriv">
@@ -2240,11 +2387,11 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
     <div class="sim-layout">
       <div class="ctrl-panel">
         <h3>⚙ Parameters</h3>
-        <div class="slider-row"><label><span>Principal $P$ ($)</span><span class="sval" id="s15-P-v">10000</span></label><input type="range" id="s15-P" min="1000" max="100000" step="1000" value="10000"></div>
+        <div class="slider-row"><label><span>Principal $P$ (\$)</span><span class="sval" id="s15-P-v">10000</span></label><input type="range" id="s15-P" min="1000" max="100000" step="1000" value="10000"></div>
         <div class="slider-row"><label><span>Annual Rate $r$ (%)</span><span class="sval" id="s15-r-v">5.00</span></label><input type="range" id="s15-r" min="0.5" max="15" step="0.5" value="5"></div>
         <div class="slider-row"><label><span>Time $t$ (years)</span><span class="sval" id="s15-t-v">10</span></label><input type="range" id="s15-t" min="1" max="40" step="1" value="10"></div>
         <div class="slider-row"><label><span>Compounding $n$ (per yr)</span><span class="sval" id="s15-n-v">12</span></label><input type="range" id="s15-n" min="1" max="365" step="1" value="12"></div>
-        <div class="slider-row"><label><span>Monthly Contribution ($)</span><span class="sval" id="s15-PMT-v">0</span></label><input type="range" id="s15-PMT" min="0" max="5000" step="100" value="0"></div>
+        <div class="slider-row"><label><span>Monthly Contribution (\$)</span><span class="sval" id="s15-PMT-v">0</span></label><input type="range" id="s15-PMT" min="0" max="5000" step="100" value="0"></div>
         <div style="margin-bottom:12px">
           <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s15mode" value="compare" checked> Compare Methods</label>
           <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s15mode" value="growth"> Growth Curve</label>
@@ -2253,9 +2400,9 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
         <button class="btn btn-primary" onclick="runInterest()">▶ Run</button>
         <button class="btn btn-sec" onclick="runAmortization()">📊 Amortization</button>
         <div class="regime-indicator">
-          <div class="ri-label">Simple Interest Total</div><div class="ri-val" id="s15-simple">—</div>
-          <div class="ri-label" style="margin-top:6px">Compound Total</div><div class="ri-val" id="s15-compound">—</div>
-          <div class="ri-label" style="margin-top:6px">Continuous Total</div><div class="ri-val" id="s15-continuous">—</div>
+          <div class="ri-label">Simple Interest Total</div><div class="ri-val tex2jax_ignore" id="s15-simple">—</div>
+          <div class="ri-label" style="margin-top:6px">Compound Total</div><div class="ri-val tex2jax_ignore" id="s15-compound">—</div>
+          <div class="ri-label" style="margin-top:6px">Continuous Total</div><div class="ri-val tex2jax_ignore" id="s15-continuous">—</div>
           <div class="ri-label" style="margin-top:6px">APY</div><div class="ri-val" id="s15-apy">—</div>
         </div>
       </div>
@@ -2275,7 +2422,7 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
   <div class="sec-content active" id="s16-theory">
     <div class="card">
       <div class="card-title"><span class="icon">🔗</span> Coupled Oscillators — Three Springs</div>
-      <p>Two masses m₁ and m₂ are connected by three springs: k₁ anchors m₁ to the left wall, k₂ is the coupling spring between the masses, and k₃ anchors m₂ to the right wall. The system has two <strong>normal modes</strong>: an in-phase (symmetric) mode and an out-of-phase (antisymmetric) mode. Asymmetric initial conditions produce a <em>beat</em> — energy oscillates back and forth between the two masses.</p>
+      <p>Two masses $m_{1}$ and $m_{2}$ are connected by three springs: $k_{1}$ anchors $m_{1}$ to the left wall, $k_{2}$ is the coupling spring between the masses, and $k_{3}$ anchors $m_{2}$ to the right wall. The system has two <strong>normal modes</strong>: an in-phase (symmetric) mode and an out-of-phase (antisymmetric) mode. Asymmetric initial conditions produce a <em>beat</em> — energy oscillates back and forth between the two masses.</p>
       <div class="eq-box amber">$$m_1\ddot{x}_1=-(k_1+k_2)x_1+k_2x_2-\beta\dot{x}_1$$$$m_2\ddot{x}_2=k_2x_1-(k_2+k_3)x_2-\beta\dot{x}_2$$</div>
       <div class="param-entry"><span class="param-sym">$m_1,m_2$</span><span class="param-name">Masses of the two oscillators</span><span class="param-unit">kg</span></div>
       <div class="param-entry"><span class="param-sym">$k_1,k_3$</span><span class="param-name">Outer spring constants (wall anchors)</span><span class="param-unit">N/m</span></div>
@@ -2299,17 +2446,17 @@ $$x_2 = L_1\sin\theta_1+L_2\sin\theta_2,\quad y_2 = -L_1\cos\theta_1-L_2\cos\the
           <line x1="640" y1="65" x2="649" y2="80"/><line x1="640" y1="80" x2="649" y2="95"/>
         </g>
         <polyline points="14,75 34,75 47,52 60,98 73,52 86,98 99,52 112,98 125,52 138,98 151,75 190,75" fill="none" stroke="#f0b429" stroke-width="2.2"/>
-        <text x="102" y="42" fill="#f0b429" font-size="13" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">k₁</text>
+        <text x="102" y="42" fill="#f0b429" font-size="13" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$k_{1}$</text>
         <rect x="190" y="52" width="70" height="46" rx="6" fill="#1c2431" stroke="#4dd0e1" stroke-width="2"/>
-        <text x="225" y="80" fill="#4dd0e1" font-size="13" font-weight="700" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">m₁</text>
-        <text x="225" y="93" fill="#8b949e" font-size="9" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">x₁</text>
+        <text x="225" y="80" fill="#4dd0e1" font-size="13" font-weight="700" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$m_{1}$</text>
+        <text x="225" y="93" fill="#8b949e" font-size="9" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$x_{1}$</text>
         <polyline points="260,75 273,75 284,52 295,98 306,52 317,98 328,52 339,98 350,52 361,98 372,75 380,75" fill="none" stroke="#56d364" stroke-width="2.2"/>
-        <text x="320" y="42" fill="#56d364" font-size="12" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">k₂ (coupling)</text>
+        <text x="320" y="42" fill="#56d364" font-size="12" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$k_{2}$ (coupling)</text>
         <rect x="380" y="52" width="70" height="46" rx="6" fill="#1c2431" stroke="#bb9af7" stroke-width="2"/>
-        <text x="415" y="80" fill="#bb9af7" font-size="13" font-weight="700" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">m₂</text>
-        <text x="415" y="93" fill="#8b949e" font-size="9" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">x₂</text>
+        <text x="415" y="80" fill="#bb9af7" font-size="13" font-weight="700" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$m_{2}$</text>
+        <text x="415" y="93" fill="#8b949e" font-size="9" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$x_{2}$</text>
         <polyline points="450,75 466,75 479,52 492,98 505,52 518,98 531,52 544,98 557,52 570,98 583,75 626,75" fill="none" stroke="#f0b429" stroke-width="2.2"/>
-        <text x="537" y="42" fill="#f0b429" font-size="13" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">k₃</text>
+        <text x="537" y="42" fill="#f0b429" font-size="13" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">$k_{3}$</text>
         <defs>
           <marker id="ac16" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><polygon points="0 0,7 3.5,0 7" fill="#4dd0e1"/></marker>
           <marker id="ap16" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><polygon points="0 0,7 3.5,0 7" fill="#bb9af7"/></marker>
@@ -2426,9 +2573,9 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
           </div>
           <canvas id="s16-canvas" height="130" style="width:100%;display:block;border-radius:6px;background:#0d1117"></canvas>
           <div style="display:flex;justify-content:space-between;margin-top:5px">
-            <span style="font-size:.74rem;color:#4dd0e1">● m₁  x₁=<span id="s16-x1disp">0.00</span> m</span>
+            <span style="font-size:.74rem;color:#4dd0e1">● $m_{1}$  $x_{1}$=<span id="s16-x1disp">0.00</span> m</span>
             <span id="s16-anim-t" style="font-size:.74rem;color:var(--text2)">t = 0.00 s</span>
-            <span style="font-size:.74rem;color:#bb9af7">x₂=<span id="s16-x2disp">0.00</span> m  ● m₂</span>
+            <span style="font-size:.74rem;color:#bb9af7">$x_{2}$=<span id="s16-x2disp">0.00</span> m  ● $m_{2}$</span>
           </div>
         </div>
         <div class="plot-panel" id="s16-plot1" style="min-height:280px"></div>
@@ -2451,7 +2598,7 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
       <div class="param-entry"><span class="param-sym">KE</span><span class="param-name">Kinetic Energy $\tfrac{1}{2}mv^2$</span><span class="param-unit">J</span></div>
       <div class="param-entry"><span class="param-sym">PE</span><span class="param-name">Spring Potential $\tfrac{1}{2}kx^2$</span><span class="param-unit">J</span></div>
       <div class="param-entry"><span class="param-sym">ME</span><span class="param-name">Mechanical Energy $KE+PE$</span><span class="param-unit">J</span></div>
-      <div class="param-entry"><span class="param-sym">Q</span><span class="param-name">Thermal Energy $\int_0^t cv^2\,d\tau$</span><span class="param-unit">J</span></div>
+      <div class="param-entry"><span class="param-sym">$Q$</span><span class="param-name">Thermal Energy $\int_0^t cv^2\,d\tau$</span><span class="param-unit">J</span></div>
     </div>
   </div>
   <div class="sec-content" id="s17-deriv">
@@ -2487,6 +2634,7 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
           <button class="btn btn-sec" style="font-size:.72rem;padding:4px 8px" onclick="s17Preset(3)">● Overdamped</button>
         </div>
         <button class="btn btn-primary" onclick="runEnergy()">▶ Run</button>
+        <button class="btn btn-sec" id="s17-playbtn" onclick="s17Toggle()">▶ Play</button>
         <button class="btn btn-sec" onclick="runEnergyPhase()">📊 Phase Portrait</button>
         <div class="regime-indicator">
           <div class="ri-label">$\omega_0$ (rad/s)</div><div class="ri-val" id="s17-w0">—</div>
@@ -2566,17 +2714,17 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
         <path d="M 200 73 A 80 20 0 0 1 285 79" fill="none" stroke="#bb9af7" stroke-width="1.6" marker-end="url(#ap18)"/>
         <!-- tilt angle arc -->
         <path d="M 110 145 A 60 60 0 0 1 148 109" fill="none" stroke="#56d364" stroke-width="1.4"/>
-        <text x="128" y="148" fill="#56d364" font-size="11" font-family="Segoe UI,system-ui,sans-serif">θ</text>
+        <text x="128" y="148" fill="#56d364" font-size="11" font-family="Segoe UI,system-ui,sans-serif">$\theta$</text>
         <!-- vertical reference -->
         <line x1="110" y1="185" x2="110" y2="55" stroke="#56d364" stroke-width="1" stroke-dasharray="3,3"/>
         <!-- nutation wiggles hint -->
         <path d="M 250 110 Q 255 100 260 110 Q 265 120 270 110 Q 275 100 280 110" fill="none" stroke="#f0b429" stroke-width="1.2" opacity="0.6"/>
         <text x="283" y="130" fill="#f0b429" font-size="9" font-family="Segoe UI,system-ui,sans-serif">nutation</text>
         <!-- labels -->
-        <text x="430" y="100" fill="#8b949e" font-size="11" font-family="Segoe UI,system-ui,sans-serif">τ = r × Mg</text>
+        <text x="430" y="100" fill="#8b949e" font-size="11" font-family="Segoe UI,system-ui,sans-serif">$\tau = r\times Mg$</text>
         <text x="430" y="116" fill="#8b949e" font-size="11" font-family="Segoe UI,system-ui,sans-serif">= Mgr sinθ ê_φ</text>
         <text x="430" y="140" fill="#4dd0e1" font-size="11" font-family="Segoe UI,system-ui,sans-serif">L = Is ωs</text>
-        <text x="430" y="156" fill="#bb9af7" font-size="11" font-family="Segoe UI,system-ui,sans-serif">Ωp = τ / (L sinθ)</text>
+        <text x="430" y="156" fill="#bb9af7" font-size="11" font-family="Segoe UI,system-ui,sans-serif">$\Omega_p = \tau/(L\sin\theta)$</text>
       </svg>
     </div>
     <div class="card">
@@ -2645,7 +2793,7 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
         <div class="slider-row"><label><span>Pivot arm $r$ (m)</span><span class="sval" id="s18-r-v">0.100</span></label><input type="range" id="s18-r" min="0.01" max="0.5" step="0.01" value="0.1"></div>
         <div class="slider-row"><label><span>Tilt $\theta_0$ (°)</span><span class="sval" id="s18-th-v">45.0</span></label><input type="range" id="s18-th" min="5" max="85" step="1" value="45"></div>
         <div class="slider-row"><label><span>Nutation amp $A_n$ (°)</span><span class="sval" id="s18-An-v">0.0</span></label><input type="range" id="s18-An" min="0" max="15" step="0.5" value="0"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s18-g-v">9.81</span></label><input type="range" id="s18-g" min="0" max="20" step="0.1" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s18-g-v">9.81</span></label><input type="range" id="s18-g" min="0" max="20" step="0.01" value="9.81"></div>
         <div style="margin-bottom:12px">
           <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s18mode" value="prec" checked> Precession</label>
           <label style="font-size:.82rem;margin-right:10px"><input type="radio" name="s18mode" value="Lvst"> L vs t</label>
@@ -2848,7 +2996,7 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
     <div class="param-entry"><span class="param-sym">$\tau$</span><span class="param-name">Torque $\tau=\mu B\sin\theta=NIAB\sin\theta$</span><span class="param-unit">N·m</span></div>
     <div class="param-entry"><span class="param-sym">$\omega_{ss}$</span><span class="param-name">Steady-state $\omega_{ss}=2NIAB/(\pi\beta)$</span><span class="param-unit">rad/s</span></div>
     <div class="param-entry"><span class="param-sym">$\omega_s$</span><span class="param-name">AC sync. speed $\omega_s=2\pi f$</span><span class="param-unit">rad/s</span></div>
-    <div class="warn-box">⚠️ <strong>Without commutator</strong> torque reverses every π and the coil merely oscillates. The commutator flips current at θ = 0, π enforcing $|\sin\theta|$ and net forward torque throughout.</div>
+    <div class="warn-box">⚠️ <strong>Without commutator</strong> torque reverses every $\pi$ and the coil merely oscillates. The commutator flips current at $\theta = 0,\ \pi$, enforcing $|\sin\theta|$ and net forward torque throughout.</div>
   </div>
 </div>
 
@@ -2929,8 +3077,8 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
           <button class="btn btn-sec" style="font-size:.7rem;padding:3px 7px" onclick="s20DCPreset('fast')">Fast</button>
         </div>
         <div class="regime-indicator">
-          <div class="ri-label">Peak Torque τ_max</div><div class="ri-val" id="s20-dctaumax">—</div>
-          <div class="ri-label" style="margin-top:5px">Steady ω_ss</div><div class="ri-val" id="s20-dcomss">—</div>
+          <div class="ri-label">Peak Torque $\tau_{\text{max}}$</div><div class="ri-val" id="s20-dctaumax">—</div>
+          <div class="ri-label" style="margin-top:5px">Steady $\omega_{\text{ss}}$</div><div class="ri-val" id="s20-dcomss">—</div>
           <div class="ri-label" style="margin-top:5px">Inst. Power P</div><div class="ri-val" id="s20-dcpower">—</div>
         </div>
         <div class="s20-pbar-wrap">
@@ -2963,8 +3111,8 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
           <button class="btn btn-sec" style="font-size:.7rem;padding:3px 7px" onclick="s20ACPreset('start')">Startup</button>
         </div>
         <div class="regime-indicator">
-          <div class="ri-label">Sync speed ω_s</div><div class="ri-val" id="s20-acws">—</div>
-          <div class="ri-label" style="margin-top:5px">Rotor speed ω_r</div><div class="ri-val" id="s20-acwr">—</div>
+          <div class="ri-label">Sync speed $\omega_{s}$</div><div class="ri-val" id="s20-acws">—</div>
+          <div class="ri-label" style="margin-top:5px">Rotor speed $\omega_{r}$</div><div class="ri-val" id="s20-acwr">—</div>
           <div class="ri-label" style="margin-top:5px">Slip <i>s</i></div><div class="ri-val" id="s20-acslip">—</div>
         </div>
         <div class="s20-pbar-wrap">
@@ -2991,9 +3139,9 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
         <div class="slider-row"><label><span>Angle $\theta$ (°)</span><span class="sval" id="s20-mmTh-v">45</span></label><input type="range" id="s20-mmTh" min="0" max="360" step="1" value="45" oninput="s20MMSlider()"></div>
         <button class="btn btn-primary" style="margin-top:6px" onclick="s20MMToggleAnim()">▶ Rotate</button>
         <div class="regime-indicator" style="margin-top:8px">
-          <div class="ri-label">Moment μ = NIA</div><div class="ri-val" id="s20-mmmu">—</div>
-          <div class="ri-label" style="margin-top:5px">Torque τ = μB sinθ</div><div class="ri-val" id="s20-mmtau">—</div>
-          <div class="ri-label" style="margin-top:5px">Potential U = −μB cosθ</div><div class="ri-val" id="s20-mmU">—</div>
+          <div class="ri-label">Moment $\mu = NIA$</div><div class="ri-val" id="s20-mmmu">—</div>
+          <div class="ri-label" style="margin-top:5px">Torque $\tau = \mu B\sin\theta$</div><div class="ri-val" id="s20-mmtau">—</div>
+          <div class="ri-label" style="margin-top:5px">Potential $U = -\mu B\cos\theta$</div><div class="ri-val" id="s20-mmU">—</div>
         </div>
         <div class="eq-box green" style="margin-top:8px;font-size:.8rem">$$\boldsymbol{\tau}=\boldsymbol{\mu}\times\mathbf{B}$$</div>
         <div class="eq-box amber" style="font-size:.8rem">$$U=-\boldsymbol{\mu}\cdot\mathbf{B}$$</div>
@@ -3027,10 +3175,10 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
     </div>
     <!-- Physics insight cards -->
     <div class="s20-ins-grid">
-      <div class="s20-ins-card"><h4 style="color:#4dd0e1">Why does torque depend on sin θ?</h4><p>The cross product τ = μ×B yields |τ| = μB sin θ. At θ=0° the loop is in equilibrium; maximum torque occurs at θ=90° where the field exerts greatest leverage on both current-carrying sides.</p></div>
-      <div class="s20-ins-card"><h4 style="color:#f0b429">Why do DC motors need commutators?</h4><p>Without a commutator torque reverses every half-turn and the coil oscillates. The commutator switches current exactly at θ=0, π, keeping torque unidirectional and enabling continuous rotation.</p></div>
+      <div class="s20-ins-card"><h4 style="color:#4dd0e1">Why does torque depend on sin $\theta$?</h4><p>The cross product $\boldsymbol\tau = \boldsymbol\mu\times\mathbf B$ gives $|\boldsymbol\tau| = \mu B\sin\theta$. At $\theta=0^\circ$ the loop is in equilibrium; maximum torque occurs at $\theta=90^\circ$ where the field exerts greatest leverage on both current-carrying sides.</p></div>
+      <div class="s20-ins-card"><h4 style="color:#f0b429">Why do DC motors need commutators?</h4><p>Without a commutator torque reverses every half-turn and the coil oscillates. The commutator switches current exactly at $\theta=0,\ \pi$, keeping torque unidirectional and enabling continuous rotation.</p></div>
       <div class="s20-ins-card"><h4 style="color:#f0b429">Why do AC motors use rotating fields?</h4><p>Three-phase currents (120° apart) superpose to produce a resultant B vector rotating at supply frequency. The rotor is dragged electromagnetically — no brushes, no commutator, no mechanical wear.</p></div>
-      <div class="s20-ins-card"><h4 style="color:#56d364">Energy conversion process</h4><p>Electrical → magnetic field → mechanical torque → rotation. Losses: I²R copper loss, eddy-current and hysteresis iron loss, and viscous friction (β term). Efficiency η = P_mech / P_in = τω / VI.</p></div>
+      <div class="s20-ins-card"><h4 style="color:#56d364">Energy conversion process</h4><p>Electrical → magnetic field → mechanical torque → rotation. Losses: $I^2R$ copper loss, eddy-current and hysteresis iron loss, and viscous friction ($\beta$ term). Efficiency $\eta = P_{\text{mech}}/P_{\text{in}} = \tau\omega/VI$.</p></div>
     </div>
   </div>
 
@@ -3132,11 +3280,11 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
           <input type="range" id="s21-f" min="0.1" max="10" step="0.1" value="1">
         </div>
         <div class="slider-row">
-          <label><span>Amplitude E₀ (V/m)</span><span class="sval" id="s21-A-v">1.0</span></label>
+          <label><span>Amplitude $E_{0}$ (V/m)</span><span class="sval" id="s21-A-v">1.0</span></label>
           <input type="range" id="s21-A" min="0.1" max="3" step="0.1" value="1">
         </div>
         <div class="slider-row">
-          <label><span>Rel. permittivity εᵣ</span><span class="sval" id="s21-er-v">1.00</span></label>
+          <label><span>Rel. permittivity $\varepsilon_{r}$</span><span class="sval" id="s21-er-v">1.00</span></label>
           <input type="range" id="s21-er" min="1" max="12" step="0.25" value="1">
         </div>
         <div class="slider-row">
@@ -3155,9 +3303,9 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
         </div>
         <div class="regime-indicator">
           <div class="ri-label">Wave speed v</div><div class="ri-val" id="s21-speed">—</div>
-          <div class="ri-label" style="margin-top:5px;">Wavelength λ</div><div class="ri-val" id="s21-lambda">—</div>
-          <div class="ri-label" style="margin-top:5px;">cB₀ / E₀ = n</div><div class="ri-val" id="s21-ratio">—</div>
-          <div class="ri-label" style="margin-top:5px;">Intensity ⟨S⟩</div><div class="ri-val" id="s21-intensity">—</div>
+          <div class="ri-label" style="margin-top:5px;">Wavelength $\lambda$</div><div class="ri-val" id="s21-lambda">—</div>
+          <div class="ri-label" style="margin-top:5px;">$cB_0/E_0 = n$</div><div class="ri-val" id="s21-ratio">—</div>
+          <div class="ri-label" style="margin-top:5px;">Intensity $\langle S\rangle$</div><div class="ri-val" id="s21-intensity">—</div>
         </div>
       </div>
 
@@ -3327,7 +3475,7 @@ $$\textbf{Asymmetric:}\quad m_2 \neq m_1\;\Rightarrow\;\text{skewed eigenvectors
         </div>
         <div style="margin:6px 0 4px;font-size:.75rem;color:var(--text2);">Presets</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">
-          <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s22Preset('linear')" title="μ=0 — pure SHM, no limit cycle">Linear (μ=0)</button>
+          <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s22Preset('linear')" title="μ=0 — pure SHM, no limit cycle">Linear ($\mu=0$)</button>
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s22Preset('weak')" title="Small μ — near-sinusoidal limit cycle, A*→2">Weakly NL</button>
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s22Preset('moderate')" title="μ~3 — visibly distorted cycle">Moderate</button>
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s22Preset('relax')" title="Large μ — relaxation oscillation, sawtooth-like">Relaxation</button>
@@ -3497,7 +3645,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="slider-row"><label><span>Initial speed $v_0$ (m/s)</span><span class="sval" id="s23-v0-v">40.0</span></label><input type="range" id="s23-v0" min="5" max="120" step="1" value="40"></div>
         <div class="slider-row"><label><span>Launch angle $\theta_0$ (°)</span><span class="sval" id="s23-th-v">45</span></label><input type="range" id="s23-th" min="1" max="89" step="1" value="45"></div>
         <div class="slider-row"><label><span>Drag coeff $b$ (×10⁻³ m⁻¹)</span><span class="sval" id="s23-b-v">3.0</span></label><input type="range" id="s23-b" min="0" max="30" step="0.5" value="3"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s23-g-v">9.81</span></label><input type="range" id="s23-g" min="1" max="25" step="0.5" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s23-g-v">9.81</span></label><input type="range" id="s23-g" min="1" max="25" step="0.01" value="9.81"></div>
         <div style="margin-bottom:10px;">
           <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;color:var(--text2);">
             <input type="checkbox" id="s23-compare" style="accent-color:var(--amber);" checked> Compare to vacuum &amp; linear drag
@@ -3693,7 +3841,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="slider-row"><label><span>Initial distance $r_0$</span><span class="sval" id="s24-r0-v">10.0</span></label><input type="range" id="s24-r0" min="2" max="30" step="0.5" value="10"></div>
         <div class="slider-row"><label><span>Initial speed $v_0$</span><span class="sval" id="s24-v0-v">5.00</span></label><input type="range" id="s24-v0" min="0.5" max="40" step="0.1" value="5"></div>
         <div class="slider-row"><label><span>Flight-path angle $\gamma$ (°)</span><span class="sval" id="s24-gam-v">0</span></label><input type="range" id="s24-gam" min="-80" max="80" step="1" value="0"></div>
-        <div style="margin:6px 0 4px;font-size:.75rem;color:var(--text2);">Presets (γ=0°, launched tangentially)</div>
+        <div style="margin:6px 0 4px;font-size:.75rem;color:var(--text2);">Presets ($\gamma=0^\circ$, launched tangentially)</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s24Preset('circular')" title="v₀ = v_circ exactly">Circular</button>
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s24Preset('elliptical')" title="v₀ < v_circ">Elliptical</button>
@@ -3720,6 +3868,28 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="plot-panel" id="s24-plot2" style="min-height:280px;margin-top:12px;"></div>
       </div>
     </div>
+<div class="card rd-card" id="rd24">
+  <div class="card-title"><span class="icon">📏</span> Real Data — Kepler's Third Law in the Solar System</div>
+  <p>For any body orbiting a much heavier mass $M$, $T^2=\dfrac{4\pi^2}{GM}a^3$. On log–log axes this is a straight line of slope $3/2$. A least-squares fit to real orbits gives the slope and, from the intercept, the mass of the central body.</p>
+  <div class="rd-ctrl">
+    <label class="rd-chk">System
+      <select id="rd24-ds" onchange="rd24Run()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.9rem">
+        <option value="sun">Planets, dwarf planets &amp; Halley's comet → Sun</option>
+        <option value="jup">Galilean moons → Jupiter</option>
+        <option value="earth">Moon &amp; satellites → Earth</option>
+      </select></label>
+  </div>
+  <div class="plot-panel" id="rd24-plot" style="min-height:400px"></div>
+  <div class="regime-indicator rd-res">
+    <div><div class="ri-label">Fitted slope (theory 1.5)</div><div class="ri-val" id="rd24-slope">—</div></div>
+    <div><div class="ri-label">Central mass from fit</div><div class="ri-val" id="rd24-M">—</div></div>
+    <div><div class="ri-label">Accepted value</div><div class="ri-val" id="rd24-Mref">—</div></div>
+    <div><div class="ri-label">Difference</div><div class="ri-val" id="rd24-err">—</div></div>
+  </div>
+  <div id="rd24-tbl"></div>
+  <div class="info-box">Every orbit gives almost the same value of $T^2/a^3$, whether the body is a near-circular planet or Halley's comet with $e=0.967$: Kepler's third law depends only on the semi-major axis. Strictly, $T^2=\dfrac{4\pi^2 a^3}{G(M+m)}$, so the Moon, with 1.2% of Earth's mass, gives an "Earth mass" about 1.2% too high.</div>
+  <p class="rd-src">Orbital elements: NASA JPL Solar System Dynamics and NSSDCA fact sheets (rounded). $G=6.674\times10^{-11}$ N·m²/kg².</p>
+</div>
   </div>
 
 </div><!-- /sys-24 -->
@@ -3824,7 +3994,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
       </div>
     </div>
     <div class="card">
-      <div class="card-title">Staging &amp; the Δv Budget</div>
+      <div class="card-title">Staging &amp; the $\Delta v$ Budget</div>
       <div class="grid-2">
         <div>
           <h3 class="sub">Why Multi-Stage Rockets Exist</h3>
@@ -3885,7 +4055,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="slider-row"><label><span>Propellant fraction $f_p$</span><span class="sval" id="s25-fp-v">0.85</span></label><input type="range" id="s25-fp" min="0.10" max="0.95" step="0.01" value="0.85"></div>
         <div class="slider-row"><label><span>Exhaust velocity $v_e$ (m/s)</span><span class="sval" id="s25-ve-v">3000</span></label><input type="range" id="s25-ve" min="1500" max="4500" step="50" value="3000"></div>
         <div class="slider-row"><label><span>Burn time $t_{burn}$ (s)</span><span class="sval" id="s25-tb-v">160</span></label><input type="range" id="s25-tb" min="10" max="300" step="5" value="160"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s25-g-v">9.81</span></label><input type="range" id="s25-g" min="0" max="25" step="0.5" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s25-g-v">9.81</span></label><input type="range" id="s25-g" min="0" max="25" step="0.01" value="9.81"></div>
         <button class="btn btn-primary" onclick="runRocket()">▶ Launch</button>
         <button class="btn btn-sec" onclick="resetRocket()">↺ Reset</button>
         <div class="regime-indicator" id="s25-regime">
@@ -3893,7 +4063,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
           <div class="ri-val" id="s25-status">—</div>
           <div class="ri-label" style="margin-top:8px;">Mass Ratio $R=m_0/m_f$</div>
           <div class="ri-val" id="s25-R">—</div>
-          <div class="ri-label" style="margin-top:8px;">Ideal Δv (vacuum)</div>
+          <div class="ri-label" style="margin-top:8px;">Ideal $\Delta v$ (vacuum)</div>
           <div class="ri-val" id="s25-dv">— m/s</div>
           <div class="ri-label" style="margin-top:8px;">Thrust / Initial T:W</div>
           <div class="ri-val" id="s25-thrust">—</div>
@@ -4310,7 +4480,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
   <!-- THEORY -->
   <div class="sec-content active" id="s28-theory">
     <div class="card">
-      <div class="card-title"><span class="icon">🌊Ψ</span> The Time-Dependent Schrödinger Equation</div>
+      <div class="card-title"><span class="icon">🌊$\Psi$</span> The Time-Dependent Schrödinger Equation</div>
       <p>Systems 26 and 27 covered the two classical PDE archetypes: the non-dissipative, non-dispersive <strong>wave equation</strong> and the dissipative, non-oscillatory <strong>heat equation</strong>. The Schrödinger equation is the third archetype — a complex-valued, linear, <strong>dispersive</strong> PDE. Unlike the wave equation, different wavenumbers travel at different phase speeds, so a localized wave packet doesn't just propagate — it spreads, interferes with itself, and (in a bound potential) periodically refocuses.</p>
       <p>This module evolves a Gaussian wave packet $\psi(x,t)$ in two canonical 1-D potentials: the <strong>infinite square well</strong> (particle in a box) and the <strong>quantum harmonic oscillator</strong> (QHO) — the same two systems whose stationary states you've likely built standalone solvers for (Numerov / FD bound-state code). Here the focus is the <em>dynamics</em>: how a superposition of those stationary states evolves in time.</p>
 
@@ -4453,7 +4623,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="slider-row"><label><span>Grid points $N$</span><span class="sval" id="s28-N-v">240</span></label><input type="range" id="s28-N" min="100" max="400" step="10" value="240"></div>
         <div style="margin-bottom:10px;">
           <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;color:var(--text2);">
-            <input type="checkbox" id="s28-ehrenfest" style="accent-color:var(--amber);" checked> Show Ehrenfest / ⟨x⟩(t) overlay
+            <input type="checkbox" id="s28-ehrenfest" style="accent-color:var(--amber);" checked> Show Ehrenfest / $\langle x\rangle(t)$ overlay
           </label>
         </div>
         <button class="btn btn-primary" onclick="runSchrodinger()">▶ Launch Packet</button>
@@ -4466,7 +4636,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
           <div class="ri-val" id="s28-dt">—</div>
           <div class="ri-label" style="margin-top:6px;">Norm conservation</div>
           <div class="ri-val" id="s28-norm">—</div>
-          <div class="ri-label" style="margin-top:6px;">⟨x⟩ / Δx (now)</div>
+          <div class="ri-label" style="margin-top:6px;">$\langle x\rangle$ / $\Delta x$ (now)</div>
           <div class="ri-val" id="s28-xnow">—</div>
         </div>
         <canvas class="anim" id="s28-canvas" width="380" height="150" style="margin-top:12px;max-width:380px;"></canvas>
@@ -4489,7 +4659,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
   <div class="sec-content active" id="s29-theory">
     <div class="card">
       <div class="card-title"><span class="icon">⛓️🌊</span> N-Mass Chain — From Coupled Oscillators to the Wave Equation</div>
-      <p>System 16 coupled two masses with three springs. Here we generalize to <strong>N identical masses</strong> in a line, each linked to its neighbors by identical springs, both ends clamped. This is the discrete microscopic model that the continuous string of System 26 is secretly built from — as N grows, spacing shrinks, and the chain's dispersion relation collapses onto the wave equation's linear law <span style="white-space:nowrap">ω = c·q</span>.</p>
+      <p>System 16 coupled two masses with three springs. Here we generalize to <strong>N identical masses</strong> in a line, each linked to its neighbors by identical springs, both ends clamped. This is the discrete microscopic model that the continuous string of System 26 is secretly built from — as N grows, spacing shrinks, and the chain's dispersion relation collapses onto the wave equation's linear law <span style="white-space:nowrap">$\omega = cq$</span>.</p>
       <div class="grid-2">
         <div>
           <table class="tbl">
@@ -4613,7 +4783,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
       <h3 class="sub">Synchronization Regimes</h3>
       <table class="tbl">
         <tr><th>Regime</th><th>Condition</th><th>Behavior</th><th>Example</th></tr>
-        <tr><td><span class="badge blue">Incoherent</span></td><td>$K<K_c$</td><td>$r\to0$; phases spread uniformly, no collective rhythm</td><td>Weakly coupled uncoordinated fireflies</td></tr>
+        <tr><td><span class="badge blue">Incoherent</span></td><td>$K\lt K_c$</td><td>$r\to0$; phases spread uniformly, no collective rhythm</td><td>Weakly coupled uncoordinated fireflies</td></tr>
         <tr><td><span class="badge amber">Onset / critical</span></td><td>$K\approx K_c$</td><td>$r$ grows continuously from 0 — a 2nd-order phase transition</td><td>Threshold of audience clap sync</td></tr>
         <tr><td><span class="badge green">Partial sync</span></td><td>$K>K_c$</td><td>A cluster locks to $\Omega=\langle\omega\rangle$; stragglers keep drifting</td><td>Power grid under stress</td></tr>
         <tr><td><span class="badge purple">Full sync</span></td><td>$K\gg K_c$</td><td>$r\to1$; essentially every oscillator locked in phase</td><td>Cardiac pacemaker cells, firefly swarms</td></tr>
@@ -4690,7 +4860,7 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
           <h3 class="sub">Finite-N Effects</h3>
           <table class="tbl">
             <tr><th>Regime</th><th>Finite-N behavior</th></tr>
-            <tr><td>$K<K_c$</td><td>$r$ fluctuates around $\sim1/\sqrt{N}$ — never exactly 0</td></tr>
+            <tr><td>$K\lt K_c$</td><td>$r$ fluctuates around $\sim1/\sqrt{N}$ — never exactly 0</td></tr>
             <tr><td>$K\approx K_c$</td><td>Large, slow fluctuations — critical slowing down</td></tr>
             <tr><td>$K\gg K_c$</td><td>$r$ converges rapidly and stays tight near $r_\infty(K)$</td></tr>
           </table>
@@ -5081,12 +5251,12 @@ $$\text{On the way down: drag opposes gravity} \;\Rightarrow\; v_y \to -v_T \tex
         <div class="slider-row"><label><span>Mass $m$ (kg)</span><span class="sval" id="s32-m-v">1.00</span></label><input type="range" id="s32-m" min="0.1" max="3" step="0.05" value="1.0"></div>
         <div class="slider-row"><label><span>Spring $k$ (N/m)</span><span class="sval" id="s32-k-v">40.0</span></label><input type="range" id="s32-k" min="1" max="100" step="0.5" value="40"></div>
         <div class="slider-row"><label><span>Natural length $L_0$ (m)</span><span class="sval" id="s32-L0-v">1.00</span></label><input type="range" id="s32-L0" min="0.2" max="2" step="0.05" value="1.0"></div>
-        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s32-g-v">9.81</span></label><input type="range" id="s32-g" min="1" max="20" step="0.1" value="9.81"></div>
+        <div class="slider-row"><label><span>Gravity $g$ (m/s²)</span><span class="sval" id="s32-g-v">9.81</span></label><input type="range" id="s32-g" min="1" max="20" step="0.01" value="9.81"></div>
         <div class="slider-row"><label><span>Initial radial disp. $A_{r0}$ (m)</span><span class="sval" id="s32-Ar0-v">0.30</span></label><input type="range" id="s32-Ar0" min="-0.5" max="0.5" step="0.01" value="0.30"></div>
         <div class="slider-row"><label><span>Initial angle $\theta_0$ (°)</span><span class="sval" id="s32-th0-v">3.0</span></label><input type="range" id="s32-th0" min="-70" max="70" step="0.5" value="3.0"></div>
         <div class="slider-row"><label><span>Initial radial vel. $\dot r_0$ (m/s)</span><span class="sval" id="s32-vr0-v">0.00</span></label><input type="range" id="s32-vr0" min="-2" max="2" step="0.05" value="0"></div>
         <div class="slider-row"><label><span>Initial angular vel. $\dot\theta_0$ (rad/s)</span><span class="sval" id="s32-om0-v">0.00</span></label><input type="range" id="s32-om0" min="-3" max="3" step="0.05" value="0"></div>
-        <label style="font-size:.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2)"><input type="checkbox" id="s32-chaos" style="accent-color:var(--red)"> Show shadow trajectory (Δθ₀=10⁻⁴ rad)</label>
+        <label style="font-size:.82rem;display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text2)"><input type="checkbox" id="s32-chaos" style="accent-color:var(--red)"> Show shadow trajectory ($\Delta\theta_0 = 10^{-4}$ rad)</label>
         <div style="margin:6px 0 4px;font-size:.75rem;color:var(--text2);">Presets</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">
           <button class="btn btn-sec" style="font-size:.72rem;padding:3px 8px" onclick="s32Preset('resonance')" title="ω_s≈2ω_p, small amplitude — clean periodic energy beating">2:1 Resonance</button>
@@ -5134,6 +5304,7 @@ document.querySelectorAll('.sys-btn').forEach(btn => {
     document.querySelectorAll('.sys-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.sys-page').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
+    if (btn.dataset.sys !== currentSys && window.pauseAllSims) pauseAllSims();
     currentSys = btn.dataset.sys;
     const pg = document.getElementById('sys-' + currentSys);
     if (pg) pg.classList.add('active');
@@ -5160,23 +5331,25 @@ function showSection(sec) {
     const key = 's' + currentSys + '-' + sec;
     if (!typeset.has(key)) {
       typeset.add(key);
-      if (window.MathJax && window._mjReady) {
-        MathJax.typesetPromise([secEl]);
-      } else {
-        window.addEventListener('mathjaxready', () => MathJax.typesetPromise([secEl]));
-      }
+      mjTypeset([secEl]);
     }
     if (sec === 'sim') initSim(currentSys);
   }
 }
 
+// All typesetting goes through one promise chain: MathJax must never typeset two regions at once.
+function mjTypeset(els){
+  if (!window.MathJax || !MathJax.startup || !MathJax.startup.promise) { setTimeout(() => mjTypeset(els), 150); return; }
+  window.__mjq = (window.__mjq || MathJax.startup.promise)
+    .then(() => MathJax.typesetPromise(els))
+    .then(() => { if (window.fitMath) els.forEach(e => fitMath(e)); })
+    .catch(err => console.warn('MathJax', err));
+  return window.__mjq;
+}
+window.mjTypeset = mjTypeset;
 document.addEventListener('DOMContentLoaded', () => {
   const check = setInterval(() => {
-    if (window.MathJax && window._mjReady) {
-      clearInterval(check);
-      MathJax.typesetPromise();
-      window.dispatchEvent(new Event('mathjaxready'));
-    }
+    if (window.MathJax && window._mjReady) { clearInterval(check); window.dispatchEvent(new Event('mathjaxready')); }
   }, 200);
 });
 
@@ -5196,11 +5369,11 @@ function initSim(sys) {
   else if (sys === '13') runBlackbody(); 
   else if (sys === '14') runDP();  
   else if (sys === '15') runInterest();  
-  else if (sys === '16') runCoupled();    
-  else if (sys === '17')runEnergy();
-  else if (sys === '18') runGyro(); 
-  else if (sys === '19') runs19(); 
-  else if (sys === '20') runMotor(); 
+  else if (sys === '16') { runCoupled(); s16Stop(); }    
+  else if (sys === '17') { runEnergy(); s17Stop(); }
+  else if (sys === '18') { runGyro(); if (typeof s18AnimPlaying!=='undefined' && s18AnimPlaying) s18ToggleAnim(); }
+  else if (sys === '19') resetS19(); 
+  else if (sys === '20') { s20Stop(); s20LastTs=0; if (typeof s20DCPlot==='function') { s20DCPlot(); } s20EmptyPlots(); } 
   else if (sys === '21') runMaxwell();  
   else if (sys === '22') runVanDerPol();
   else if (sys === '23') runQuadDrag();
@@ -5291,7 +5464,7 @@ function getS3(){return{L:+document.getElementById('s3-L').value,th0:+document.g
 function pendPeriod(L,th0,g){const T0=2*Math.PI*Math.sqrt(L/g),s=Math.sin(th0/2),k2=s*s,K=Math.PI/2*(1+(1/4)*k2+(9/64)*k2*k2+(25/256)*k2*k2*k2);return 4*Math.sqrt(L/g)*K;}
 function runPendulum(){const{L,th0,om0,g}=getS3();const w0=Math.sqrt(g/L),T0=2*Math.PI/w0,Texact=pendPeriod(L,th0,g);const E=0.5*L*L*om0*om0+g*L*(1-Math.cos(th0));let regime=E<g*L?'🔄 Oscillation':E>g*L?'🔁 Full Rotation':'⚡ Separatrix';document.getElementById('s3-regime').textContent=regime;document.getElementById('s3-period').textContent=`T=${Texact.toFixed(4)}s / T₀=${T0.toFixed(4)}s`;const tmax=3*Texact,h=0.005,steps=Math.ceil(tmax/h);const f=(t,[th,om])=>[om,-(g/L)*Math.sin(th)];const rk=rk4(f,0,[th0,om0],h,steps);const ta=Array.from({length:Math.min(steps+1,3000)},(_,i)=>rk.t[Math.floor(i*(steps)/2999)]);const thRK=ta.map((_,i)=>rk.y[0][Math.floor(i*(steps)/2999)]*180/Math.PI);const thSmall=ta.map(t=>th0*Math.cos(w0*t)*180/Math.PI);Plotly.react('s3-plot1',[{x:ta,y:thRK,name:'Exact (RK4)',mode:'lines',line:{color:'#4dd0e1',width:2}},{x:ta,y:thSmall,name:'Small-angle approx',mode:'lines',line:{color:'#f0b429',width:1.5,dash:'dash'}}],plotlyLayout('Angle vs Time','Time (s)','θ (degrees)'),{responsive:true,displayModeBar:false});const phN=Math.min(steps+1,2000),stride=Math.ceil((steps+1)/phN),thPh=[],omPh=[];for(let i=0;i<=steps;i+=stride){thPh.push(rk.y[0][i]);omPh.push(rk.y[1][i]);}Plotly.react('s3-plot2',[{x:thPh,y:omPh,mode:'lines',name:'Phase trajectory',line:{color:'#bb9af7',width:1.2}},{x:[thPh[0]],y:[omPh[0]],mode:'markers',name:'Start',marker:{color:'#56d364',size:10}}],plotlyLayout('Phase Portrait','θ (rad)','dθ/dt (rad/s)'),{responsive:true,displayModeBar:false});drawPendCanvas(th0,L);}
 function drawPendCanvas(th,L){const c=document.getElementById('s3-canvas');if(!c)return;const ctx=c.getContext('2d'),W=c.width,H=c.height,cx=W/2,cy=40,scale=Math.min((H-60)/L,80);ctx.clearRect(0,0,W,H);ctx.fillStyle='#162236';ctx.fillRect(0,0,W,H);ctx.fillStyle='#4dd0e1';ctx.beginPath();ctx.arc(cx,cy,5,0,2*Math.PI);ctx.fill();const bx=cx+scale*L*Math.sin(th),by=cy+scale*L*Math.cos(th);ctx.strokeStyle='#8ba3c0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(bx,by);ctx.stroke();ctx.fillStyle='#f0b429';ctx.beginPath();ctx.arc(bx,by,10,0,2*Math.PI);ctx.fill();}
-function startPendAnim(){const{L,th0,om0,g}=getS3();pendState={theta:th0,omega:om0,t:0};if(pendAnimId)cancelAnimationFrame(pendAnimId);const h=0.016,f=(t,[th,om])=>[om,-(g/L)*Math.sin(th)];let last=null;function frame(ts){if(last===null)last=ts;const dt=Math.min((ts-last)/1000,0.03);last=ts;const steps=Math.ceil(dt/h);const res=rk4(f,pendState.t,[pendState.theta,pendState.omega],h,steps);pendState.theta=res.y[0][steps];pendState.omega=res.y[1][steps];pendState.t+=steps*h;drawPendCanvas(pendState.theta,L);pendAnimId=requestAnimationFrame(frame);}pendAnimId=requestAnimationFrame(frame);}
+function startPendAnim(){const{L,th0,om0,g}=getS3();pendState={theta:th0,omega:om0,t:0};if(pendAnimId)cancelAnimationFrame(pendAnimId);const h=0.016,f=(t,[th,om])=>[om,-(g/L)*Math.sin(th)];let last=null;function frame(ts){if(last===null)last=ts;const dt=Math.min((ts-last)/1000,0.1);last=ts;if(dt<=0){pendAnimId=requestAnimationFrame(frame);return;}const steps=Math.max(1,Math.ceil(dt/h)),hh=dt/steps;const res=rk4(f,pendState.t,[pendState.theta,pendState.omega],hh,steps);pendState.theta=res.y[0][steps];pendState.omega=res.y[1][steps];pendState.t+=dt;drawPendCanvas(pendState.theta,L);pendAnimId=requestAnimationFrame(frame);}pendAnimId=requestAnimationFrame(frame);}
 function stopPendAnim(){if(pendAnimId)cancelAnimationFrame(pendAnimId);pendAnimId=null;}
 ['L','th0','om0','g'].forEach(p=>{setTimeout(()=>{const el=document.getElementById('s3-'+p),vl=document.getElementById('s3-'+p+'-v');if(el&&vl)el.addEventListener('input',()=>{vl.textContent=(+el.value).toFixed(p==='th0'?0:2);runPendulum();});},0);});
 
@@ -6287,17 +6460,17 @@ function startDPAnim() {
 
   function frame(ts) {
     if (lastTs === null) lastTs = ts;
-    const dt = Math.min((ts - lastTs) / 1000, 0.04);
+    const dt = Math.min((ts - lastTs) / 1000, 0.1);
     lastTs = ts;
-
-    const substeps = Math.ceil(dt / h);
+    if (dt <= 0) { dpAnimId = requestAnimationFrame(frame); return; }
+    const substeps = Math.max(1, Math.ceil(dt / h)), hh = dt / substeps;
     const res = rk4(f, dpState.t,
-      [dpState.th1, dpState.th2, dpState.om1, dpState.om2], h, substeps);
+      [dpState.th1, dpState.th2, dpState.om1, dpState.om2], hh, substeps);
     dpState.th1 = res.y[0][substeps];
     dpState.th2 = res.y[1][substeps];
     dpState.om1 = res.y[2][substeps];
     dpState.om2 = res.y[3][substeps];
-    dpState.t  += substeps * h;
+    dpState.t  += dt;
 
     if (trail) {
       const b2x = cx + scale*L1*Math.sin(dpState.th1) + scale*L2*Math.sin(dpState.th2);
@@ -6560,7 +6733,7 @@ function runEnergy(){
   Plotly.react('s17-plot2',[
     {x:d.xa,y:d.va,mode:'lines',name:'Phase path',line:{color:'#4dd0e1',width:1.5}},
   ],plotlyLayout('Phase Portrait  x – v','x (m)','v (m/s)'),{responsive:true,displayModeBar:false});
-  s17ts0=null;s17af=requestAnimationFrame(s17Loop);
+  s17ts0=null;s17af=requestAnimationFrame(s17Loop);s17Label();
 }
 function runEnergyPhase(){
   if(!s17dat)return;const d=s17dat;
@@ -6869,12 +7042,17 @@ function s20OmSS(p)  { return 2*p.N*p.I*p.A*p.B/(Math.PI*p.beta); }
 
 // ── Physics step functions ───────────────────────────────────────────
 function s20DCStep(st, p, dt){
-  const tmax = s20TauMax(p);
-  const tau  = s20.comm ? tmax*Math.abs(Math.sin(st.theta)) : tmax*Math.sin(st.theta);
-  const beta = s20.damp ? p.beta : 0;
-  st.omega += (tau - beta*st.omega)/p.J * dt;
-  st.theta += st.omega*dt;
-  st.t     += dt;
+  const tmax = s20TauMax(p), beta = s20.damp ? p.beta : 0;
+  // sub-steps small enough to resolve the rotation angle; damping integrated exactly (stable for any J/beta)
+  const n = Math.min(4000, Math.max(1, Math.ceil(dt*Math.max(Math.abs(st.omega),1)/0.02)));
+  const h = dt/n; let tau = 0;
+  for(let i=0;i<n;i++){
+    tau = s20.comm ? tmax*Math.abs(Math.sin(st.theta)) : tmax*Math.sin(st.theta);
+    if(beta>0){ const e=Math.exp(-beta*h/p.J), wInf=tau/beta; st.omega = wInf + (st.omega-wInf)*e; }
+    else st.omega += tau/p.J*h;
+    st.theta += st.omega*h;
+  }
+  st.t += dt;
   return tau;
 }
 function s20ACStep(st, p, dt){
@@ -6883,7 +7061,9 @@ function s20ACStep(st, p, dt){
   const slip  = ws - st.omR;
   const tau   = p.k*slip;
   const beta  = s20.damp ? 0.04 : 0;
-  st.omR += (tau - beta*st.omR)/p.J * dt;
+  // linear in omR: integrate exactly over the step (stable for any J)
+  const lam=(p.k+beta)/p.J, wInf=p.k*ws/(p.k+beta);
+  st.omR = wInf + (st.omR-wInf)*Math.exp(-lam*dt);
   if(st.omR<0) st.omR=0;
   st.tRotor += st.omR*dt;
   st.t      += dt;
@@ -7108,6 +7288,7 @@ function s20CmpPlot(){
 
 // ── Main animation loop ───────────────────────────────────────────────
 function s20Loop(ts){
+  if(typeof currentSys!=='undefined' && currentSys!=='20'){ s20LastTs=0; s20AnimId=requestAnimationFrame(s20Loop); return; }
   if(!s20LastTs) s20LastTs=ts;
   const dt=Math.min((ts-s20LastTs)/1000,.05)*s20.speed; s20LastTs=ts;
 
@@ -7413,7 +7594,7 @@ function startMaxwellAnim(){
   const{E0,er,spd}=getS21();const n=Math.sqrt(er);
   function frame(ts){
     if(last===null)last=ts;
-    const dt=Math.min((ts-last)/1000,0.05);last=ts;
+    const dt=Math.min((ts-last)/1000,0.1);last=ts;
     mxPhase+=spd*1.8*dt;
     drawMXCanvas(mxPhase,{E0,n,er});
     mxAnimId=requestAnimationFrame(frame);
@@ -7477,7 +7658,7 @@ function vdpLimitCycleStats(mu, h, steps){
 function runVanDerPol(){
   const {mu,x0,v0,multi} = getS22();
 
-  const regime = mu<1e-9 ? '🟢 Linear (μ=0) — no limit cycle'
+  const regime = mu<1e-9 ? '🟢 Linear ($\mu=0$) — no limit cycle'
                : mu<1    ? '🔵 Weakly nonlinear'
                : mu<5    ? '🟡 Moderate nonlinearity'
                          : '🔴 Relaxation oscillation';
@@ -8247,7 +8428,7 @@ function startWaveAnim() {
 
   function frame(ts) {
     if (last === null) last = ts;
-    const dt = Math.min((ts - last) / 1000, 0.05);
+    const dt = Math.min((ts - last) / 1000, 0.1);
     last = ts;
     waveState.t += dt * 0.6; // slow-motion factor for visibility
     if (waveState.t > 4 * period) waveState.t -= 4 * period;
@@ -8479,7 +8660,7 @@ function startHeatAnim() {
 
   function frame(ts) {
     if (last === null) last = ts;
-    const dt = Math.min((ts - last) / 1000, 0.05);
+    const dt = Math.min((ts - last) / 1000, 0.1);
     last = ts;
     heatState.t += dt * (tau1 / 4); // scale animation speed to the physical decay time
     if (heatState.t > 1.5 * tau1) heatState.t = 0;
@@ -8795,7 +8976,8 @@ function startSchrodingerAnim() {
 
   function frame() {
     let lastP = null;
-    for (let s = 0; s < stepsPerFrame; s++) {
+    const __n = Math.max(1, Math.round(stepsPerFrame * (window.__sbRate || 1)));
+    for (let s = 0; s < __n; s++) {
       const { Rnew, Inew, P } = s28Step(R, Ihalf, sim.V, sim.dx, sim.dt);
       R = Rnew; Ihalf = Inew; lastP = P; t += sim.dt;
       if (t > sim.Ttotal) { reset(); lastP = null; }
@@ -8973,7 +9155,7 @@ function runChainDispersion(){
   for(let pmode=1;pmode<=N2;pmode++){ q2.push(pmode*Math.PI/st2.L); w2.push(st2.wArr[pmode]); }
 
   Plotly.react('s29-plot1',[
-    {x:qCont,y:wCont,name:'Continuum: ω = c·q  (wave equation)',mode:'lines',line:{color:'#f0b429',width:2}},
+    {x:qCont,y:wCont,name:'Continuum: $\omega = cq$  (wave equation)',mode:'lines',line:{color:'#f0b429',width:2}},
     {x:q2,y:w2,name:`Discrete N=${N2}`,mode:'lines',line:{color:'#bb9af7',width:1.3,dash:'dot'}},
     {x:qArr,y:wArr,name:`Discrete N=${st.N}`,mode:'markers+lines',line:{color:'#4dd0e1',width:1.6},marker:{size:5}}
   ],plotlyLayout('Dispersion Relation ω(q) — Discrete Chain vs Continuum Wave Equation','Wavenumber q (rad/m)','ω (rad/s)'),
@@ -9024,7 +9206,7 @@ function startChainAnim(){
   let t=0,last=null;
   function frame(ts){
     if(last===null) last=ts;
-    const dt=Math.min((ts-last)/1000,0.05); last=ts;
+    const dt=Math.min((ts-last)/1000,0.1); last=ts;
     t+=dt*0.5; if(t>4*T1) t=0;
     drawChainCanvas(s29XAt(t,st),st);
     s29AnimId=requestAnimationFrame(frame);
@@ -9246,7 +9428,7 @@ function startKuramotoAnim(){
   let last=null;
   function frame(ts){
     if(last===null) last=ts;
-    const dt=Math.min((ts-last)/1000,0.05)*p.speed; last=ts;
+    const dt=Math.min((ts-last)/1000,0.1)*p.speed; last=ts;
     s30Step(s30State, dt);
     const {r}=s30OrderParam(s30State.theta);
     document.getElementById('s30-r').textContent=r.toFixed(4);
@@ -9466,7 +9648,7 @@ function startMembraneAnim(){
 
   function frame(ts){
     if(last===null) last=ts;
-    const dt=Math.min((ts-last)/1000,0.05); last=ts;
+    const dt=Math.min((ts-last)/1000,0.1); last=ts;
     tAcc += dt*0.6;
     if(tAcc>6*period) tAcc=0;
     s31State.t=tAcc;
@@ -9690,11 +9872,12 @@ function startElasticAnim(){
 
   function frame(ts){
     if(last===null) last=ts;
-    const dt=Math.min((ts-last)/1000,0.03); last=ts;
-    const steps=Math.max(1,Math.ceil(dt/h));
-    const res=rk4(f,t,state,h,steps);
+    const dt=Math.min((ts-last)/1000,0.1); last=ts;
+    if(dt<=0){ s32AnimId=requestAnimationFrame(frame); return; }
+    const steps=Math.max(1,Math.ceil(dt/h)), hh=dt/steps;
+    const res=rk4(f,t,state,hh,steps);
     state=[res.y[0][steps],res.y[1][steps],res.y[2][steps],res.y[3][steps]];
-    t+=steps*h;
+    t+=dt;
 
     const Ltot=L0+state[0];
     const mx=pivotX+scale*Ltot*Math.sin(state[1]);
@@ -9760,5 +9943,725 @@ window.addEventListener('resize', () => {
 });
 </script>
 <script src="../../contrast-guard.js"></script>
+
+<script>
+/* ===== simulations open paused; leaving a system stops its animation ===== */
+function s16Stop(){
+  if (typeof s16AnimPlaying === 'undefined') return;
+  s16AnimPlaying = false; s16AnimIdx = 0;
+  try { s16DrawFrame(0); } catch(e) {}
+  const b = document.getElementById('s16-playbtn'); if (b) b.textContent = '▶ Play';
+}
+let s17PausedAt = null;
+function s17Label(){ const b = document.getElementById('s17-playbtn'); if (b) b.textContent = s17af ? '⏸ Pause' : '▶ Play'; }
+function s17Stop(){
+  if (s17af) { cancelAnimationFrame(s17af); s17af = null; }
+  s17ts0 = null; s17PausedAt = null;
+  try { if (s17dat) s17Draw(0); } catch(e) {}
+  s17Label();
+}
+function s17Toggle(){
+  if (!s17dat) { runEnergy(); return; }
+  if (s17af) { cancelAnimationFrame(s17af); s17af = null; s17PausedAt = performance.now(); }
+  else { if (s17ts0 !== null && s17PausedAt !== null) s17ts0 += performance.now() - s17PausedAt;
+         s17PausedAt = null; s17af = requestAnimationFrame(s17Loop); }
+  s17Label();
+}
+function s20Stop(){
+  if (typeof s20 === 'undefined') return;
+  s20.paused = true;
+  const b = document.getElementById('s20-gplay'); if (b) b.textContent = '▶ PLAY';
+}
+function s20EmptyPlots(){
+  if (typeof s20 === 'undefined' || s20.dc.hist.t.length >= 2) return;
+  const note = {text:'Press ▶ PLAY to start the motor', showarrow:false, xref:'paper', yref:'paper', x:0.5, y:0.5, font:{size:14,color:'#8299b8'}};
+  const L1 = plotlyLayout('DC Motor — ω, τ, P vs Time','Time (s)','ω (rad/s)'); L1.annotations=[note];
+  const L2 = plotlyLayout('Torque–Speed Curve','ω (rad/s)','τ (N·m)'); L2.annotations=[note];
+  Plotly.react('s20-dc-plot1',[{x:[],y:[],mode:'lines'}],L1,{responsive:true,displayModeBar:false});
+  Plotly.react('s20-dc-plot2',[{x:[],y:[],mode:'lines'}],L2,{responsive:true,displayModeBar:false});
+}
+function pauseAllSims(){
+  try { if (typeof s16AnimPlaying !== 'undefined' && s16AnimPlaying) s16ToggleAnim(); } catch(e) {}
+  try { if (s17af) s17Toggle(); } catch(e) {}
+  try { if (_s19anim) { cancelAnimationFrame(_s19anim); _s19anim = null; } } catch(e) {}
+  try { s20Stop(); } catch(e) {}
+}
+</script>
+
+<script>
+/* ===================== REAL-DATA OVERLAYS ===================== */
+(function(){
+const DARK = {plot:'#111d2e', grid:'#233048'};
+function L(title,xl,yl,o={}){
+  const b=plotlyLayout(title,xl,yl);
+  b.xaxis=Object.assign({},b.xaxis,o.x||{}); b.yaxis=Object.assign({},b.yaxis,o.y||{});
+  b.legend=Object.assign({},b.legend,{orientation:'h',y:-0.22});
+  b.margin={l:62,r:20,t:44,b:70};
+  return b;
+}
+const CFG={responsive:true,displayModeBar:false};
+const $=id=>document.getElementById(id);
+
+// Nelder–Mead minimiser
+function nelderMead(f,x0,step,iters=1500){
+  const n=x0.length; let P=[x0.slice()];
+  for(let i=0;i<n;i++){const x=x0.slice(); x[i]+=step[i]; P.push(x);}
+  let F=P.map(f);
+  for(let k=0;k<iters;k++){
+    const idx=[...Array(n+1).keys()].sort((a,b)=>F[a]-F[b]); P=idx.map(i=>P[i]); F=idx.map(i=>F[i]);
+    if(Math.abs(F[n]-F[0])<1e-12*(1+Math.abs(F[0]))) break;
+    const c=Array(n).fill(0); for(let i=0;i<n;i++) for(let j=0;j<n;j++) c[j]+=P[i][j]/n;
+    const pt=(a)=>c.map((v,j)=>v+a*(P[n][j]-v));
+    const xr=pt(-1), fr=f(xr);
+    if(fr<F[0]){const xe=pt(-2),fe=f(xe); if(fe<fr){P[n]=xe;F[n]=fe;}else{P[n]=xr;F[n]=fr;}}
+    else if(fr<F[n-1]){P[n]=xr;F[n]=fr;}
+    else{const xc=pt(fr<F[n]?-0.5:0.5),fc=f(xc);
+      if(fc<Math.min(fr,F[n])){P[n]=xc;F[n]=fc;}
+      else{for(let i=1;i<=n;i++){P[i]=P[i].map((v,j)=>P[0][j]+0.5*(v-P[0][j]));F[i]=f(P[i]);}}}
+  }
+  const b=F.indexOf(Math.min(...F)); return {x:P[b],f:F[b]};
+}
+function linfit(x,y){const n=x.length,mx=x.reduce((a,b)=>a+b)/n,my=y.reduce((a,b)=>a+b)/n;
+  let sxy=0,sxx=0; for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;}
+  const m=sxy/sxx; return {m,c:my-m*mx};}
+
+/* ---------- Web Worker for fits (falls back to the main thread) ---------- */
+const WORKER_SRC = `
+${nelderMead.toString()}
+const logi=(t,K,r,ts)=>K/(1+Math.exp(-r*(t-ts)));
+function lvSolve(p,tEnd,h){
+  const [a,b,g,d,x0,y0]=p; let x=x0,y=y0; const X=[x],Y=[y]; const n=Math.round(tEnd/h);
+  const f=(x,y)=>[a*x-b*x*y, d*x*y-g*y];
+  for(let k=1;k<=n;k++){
+    const k1=f(x,y),k2=f(x+h/2*k1[0],y+h/2*k1[1]),k3=f(x+h/2*k2[0],y+h/2*k2[1]),k4=f(x+h*k3[0],y+h*k3[1]);
+    x+=h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]); y+=h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);
+    if(!isFinite(x)||!isFinite(y)||x>1e6||y>1e6) return null; X.push(x); Y.push(y);
+  }
+  return {X,Y,h};
+}
+const JOBS={
+  lv(m){
+    const err=p=>{ if(p.some(v=>v<=0)) return 1e12; const s=lvSolve(p,20,0.02); if(!s) return 1e12; let e=0;
+      for(let i=0;i<m.H.length;i++){const k=Math.round(i/s.h); e+=(s.X[k]-m.H[i])**2+(s.Y[k]-m.L[i])**2;} return e; };
+    let r=nelderMead(err,m.p0,m.p0.map(v=>v*0.15),800);
+    r=nelderMead(err,r.x,r.x.map(v=>v*0.05),800); return r.x;
+  },
+  logistic(m){
+    const sse=p=>{const [lK,r,ts]=p, K=Math.exp(lK); if(r<=0) return 1e30; let s=0;
+      for(const i of m.idx){const v=logi(m.T[i],K,r,ts); s+= m.log ? (Math.log(v)-Math.log(m.N[i]))**2 : (v-m.N[i])**2;} return s;};
+    let b=nelderMead(sse,m.p0,m.s1,3000); b=nelderMead(sse,b.x,m.s2,3000); return b.x;
+  }
+};
+self.onmessage=e=>{ const {id,job,m}=e.data; let out=null,err=null;
+  try{ out=JOBS[job](m); }catch(x){ err=String(x); } self.postMessage({id,out,err}); };
+`;
+let FW=null, fwOK=true, fwSeq=0; const fwWait=new Map();
+let FALLBACK=null;
+function fitJob(job,m){
+  if(fwOK && !FW){
+    try{
+      FW=new Worker(URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'})));
+      FW.onmessage=e=>{const w=fwWait.get(e.data.id); if(!w) return; fwWait.delete(e.data.id); e.data.err?w.no(e.data.err):w.ok(e.data.out);};
+      FW.onerror=()=>{ fwOK=false; FW=null; fwWait.forEach(w=>w.retry()); fwWait.clear(); };
+    }catch(e){ fwOK=false; FW=null; }
+  }
+  if(!FW){ if(!FALLBACK){ FALLBACK=(new Function(WORKER_SRC.replace('self.onmessage','const __unused')+';return JOBS;'))(); }
+           return new Promise(res=>setTimeout(()=>res(FALLBACK[job](m)),0)); }
+  const id=++fwSeq;
+  return new Promise((ok,no)=>{ fwWait.set(id,{ok,no,retry:()=>fitJob(job,m).then(ok,no)}); FW.postMessage({id,job,m}); });
+}
+
+/* ---------- 1: raindrops ---------- */
+const GK_d=[0.1,0.2,0.3,0.4,0.5,0.6,0.8,1.0,1.2,1.4,1.6,1.8,2.0,2.4,2.8,3.2,3.6,4.0,4.4,4.8,5.2,5.6,5.8];
+const GK_v=[0.27,0.72,1.17,1.62,2.06,2.47,3.27,4.03,4.64,5.17,5.65,6.09,6.49,7.18,7.71,8.14,8.47,8.72,8.92,9.06,9.14,9.17,9.17];
+window.rd1Run=function(){
+  const Cd=+$('rd1-cd').value; $('rd1-cd-v').textContent=Cd.toFixed(2);
+  const eta=1.81e-5, ra=1.20, rw=998, g=9.81, logA=$('rd1-log').checked;
+  const D=[],vs=[],vq=[],vb=[];
+  for(let k=0;k<=200;k++){
+    const dmm=0.05*Math.pow(6/0.05,k/200), d=dmm*1e-3;
+    const m=rw*Math.PI*d**3/6, b=3*Math.PI*eta*d, c=0.5*ra*Cd*Math.PI*d*d/4;
+    D.push(dmm); vs.push(rw*g*d*d/(18*eta)); vq.push(Math.sqrt(4*rw*g*d/(3*ra*Cd)));
+    vb.push((-b+Math.sqrt(b*b+4*c*m*g))/(2*c));
+  }
+  const ymax=logA?undefined:[0,12];
+  Plotly.react('rd1-plot',[
+    {x:D,y:vs,name:'Stokes (linear drag)',mode:'lines',line:{color:'#4dd0e1',width:2,dash:'dot'}},
+    {x:D,y:vq,name:'Quadratic drag',mode:'lines',line:{color:'#bb9af7',width:2,dash:'dash'}},
+    {x:D,y:vb,name:'Linear + quadratic',mode:'lines',line:{color:'#56d364',width:2.5}},
+    {x:GK_d,y:GK_v,name:'Measured (Gunn & Kinzer)',mode:'markers',marker:{color:'#f0b429',size:9,line:{color:'#0a1220',width:1}}}
+  ],L('Raindrop terminal velocity vs diameter','Drop diameter d (mm)','Terminal velocity v_T (m/s)',
+     {x:logA?{type:'log',tickvals:[0.05,0.1,0.2,0.5,1,2,5],ticktext:['0.05','0.1','0.2','0.5','1','2','5']}:{type:'linear',range:[0,6]}, y:logA?{type:'log',range:[-1.2,1.3],tickvals:[0.1,0.2,0.5,1,2,5,10,20],ticktext:['0.1','0.2','0.5','1','2','5','10','20']}:{type:'linear',range:ymax}}),CFG);
+  // error at 2 mm
+  const i2=GK_d.indexOf(2.0), d=2e-3, m=rw*Math.PI*d**3/6, b=3*Math.PI*eta*d, c=0.5*ra*Cd*Math.PI*d*d/4;
+  const v2=(-b+Math.sqrt(b*b+4*c*m*g))/(2*c);
+  $('rd1-note').innerHTML=`Tiny droplets ($d\\lesssim 0.1$ mm) follow <b>Stokes' linear drag</b>, the model used in this system. Stokes alone predicts a 2 mm drop would fall at ${(rw*g*d*d/(18*eta)).toFixed(0)} m/s, while it actually falls at ${GK_v[i2]} m/s: for raindrops <b>quadratic drag dominates</b>. With $C_d=${Cd.toFixed(2)}$ the combined model gives ${v2.toFixed(2)} m/s at 2 mm (${((v2/GK_v[i2]-1)*100).toFixed(1)}% off). Above about 3 mm the measured speeds level off near 9 m/s because big drops flatten into a "hamburger bun" shape and their drag coefficient grows. Between about 0.2 and 1 mm the drops fall slower than both simple models: at these intermediate Reynolds numbers the real drag of a sphere is larger than either formula assumes.`;
+  if(window.mjTypeset) mjTypeset([$('rd1-note')]);
+};
+
+/* ---------- 9: logistic ---------- */
+const YEAST_t=[...Array(19).keys()];
+const YEAST_N=[9.6,18.3,29.0,47.2,71.1,119.1,174.6,257.3,350.7,441.0,513.3,559.7,594.8,629.4,640.8,651.1,655.9,659.6,661.8];
+const US_t=[1790,1800,1810,1820,1830,1840,1850,1860,1870,1880,1890,1900,1910,1920,1930,1940,1950,1960,1970,1980,1990,2000,2010,2020];
+const US_N=[3.929,5.308,7.240,9.638,12.866,17.069,23.192,31.443,38.558,50.189,62.980,76.212,92.228,106.022,123.203,132.165,151.326,179.323,203.212,226.546,248.710,281.422,308.746,331.449];
+const logi=(t,K,r,ts)=>K/(1+Math.exp(-r*(t-ts)));
+window.rd9Run=function(){
+  const ds=$('rd9-ds').value, us=ds==='us';
+  $('rd9-yr-row').style.display=us?'':'none';
+  const yr=+$('rd9-yr').value; $('rd9-yr-v').textContent=yr;
+  const T=us?US_t:YEAST_t, N=us?US_N:YEAST_N;
+  const fitIdx=T.map((t,i)=>i).filter(i=>!us||T[i]<=yr);
+  const p0=us?[Math.log(Math.max(2*N[fitIdx.at(-1)],50)),0.03,T[fitIdx.at(-1)]]:[Math.log(700),0.5,8];
+  const seq=(rd9Run.seq=(rd9Run.seq||0)+1);
+  fitJob('logistic',{T,N,idx:fitIdx,log:us,p0,s1:us?[0.5,0.01,20]:[0.2,0.1,2],s2:us?[0.2,0.005,10]:[0.05,0.05,1]})
+    .then(x=>{ if(seq===rd9Run.seq) rd9Draw(us,yr,T,N,fitIdx,x); });
+};
+function rd9Draw(us,yr,T,N,fitIdx,best){
+  const [lK,r,ts]=best, K=Math.exp(lK);
+  const t0=T[0], t1=us?2060:20, tt=[],mm=[];
+  for(let k=0;k<=300;k++){const t=t0+(t1-t0)*k/300; tt.push(t); mm.push(logi(t,K,r,ts));}
+  const mean=fitIdx.reduce((a,i)=>a+N[i],0)/fitIdx.length;
+  let ssr=0,sst=0; for(const i of fitIdx){ssr+=(N[i]-logi(T[i],K,r,ts))**2; sst+=(N[i]-mean)**2;}
+  const inF=fitIdx.map(i=>i), outF=T.map((t,i)=>i).filter(i=>!fitIdx.includes(i));
+  const traces=[
+    {x:tt,y:mm,name:'Logistic fit',mode:'lines',line:{color:'#4dd0e1',width:2.5}},
+    {x:[t0,t1],y:[K,K],name:'K (fitted)',mode:'lines',line:{color:'#bb9af7',width:1.2,dash:'dot'}},
+    {x:inF.map(i=>T[i]),y:inF.map(i=>N[i]),name:us?'Census (used in fit)':'Measured',mode:'markers',marker:{color:'#f0b429',size:9,line:{color:'#0a1220',width:1}}}];
+  if(outF.length) traces.push({x:outF.map(i=>T[i]),y:outF.map(i=>N[i]),name:'Census (not used — test)',mode:'markers',marker:{color:'#f47067',size:9,symbol:'diamond',line:{color:'#0a1220',width:1}}});
+  if(us) traces.push({x:[yr,yr],y:[0,Math.max(400,K*1.05)],name:'Fit cut-off',mode:'lines',line:{color:'#8299b8',width:1,dash:'dash'}});
+  Plotly.react('rd9-plot',traces,L(us?'US population — logistic fit':'Yeast culture — logistic fit',us?'Year':'Time (hours)',us?'Population (millions)':'Amount of yeast (arbitrary units)',
+    {y:{range:[0,us?Math.min(Math.max(380,K*1.1),900):720]}}),CFG);
+  $('rd9-K').textContent=us?K.toFixed(0)+' million':K.toFixed(1);
+  $('rd9-r').textContent=r.toFixed(us?4:3)+(us?' /yr':' /h');
+  $('rd9-t').textContent=us?ts.toFixed(0):ts.toFixed(2)+' h';
+  $('rd9-R2').textContent=(1-ssr/sst).toFixed(4);
+  let note;
+  if(!us) note=`The yeast grows in a closed flask with a fixed food supply, which is exactly the situation the logistic equation describes. The fit is nearly perfect ($R^2=${(1-ssr/sst).toFixed(4)}$). Pearl (1927) found $K\\approx665$ and $r\\approx0.53$ per hour from the same data.`;
+  else{
+    const last=outF.length?outF.at(-1):null;
+    note=`Using census data up to ${yr}, the logistic model says the US population levels off at about <b>${K.toFixed(0)} million</b>. `;
+    if(last!==null){const pr=logi(T[last],K,r,ts); note+=`Its forecast for ${T[last]} is ${pr.toFixed(0)} million; the actual count was ${N[last].toFixed(0)} million (${((pr/N[last]-1)*100).toFixed(0)}%). `;}
+    note+=`Pearl and Reed made this fit in 1920 and predicted a ceiling near 197 million. The real population passed that in the late 1960s, because immigration, medicine and farming kept raising the "carrying capacity". A model can fit past data well and still forecast badly when its assumptions stop holding. Move the slider to try it.`;
+  }
+  $('rd9-note').innerHTML=note; if(window.mjTypeset) mjTypeset([$('rd9-note')]);
+};
+
+/* ---------- 10: lynx & hare ---------- */
+const LH_t=[...Array(21).keys()].map(i=>1900+i);
+const HARE=[30.0,47.2,70.2,77.4,36.3,20.6,18.1,21.4,22.0,25.4,27.1,40.3,57.0,76.6,52.3,19.5,11.2,7.6,14.6,16.2,24.7];
+const LYNX=[4.0,6.1,9.8,35.2,59.4,41.7,19.0,13.0,8.3,9.1,7.4,8.0,12.3,19.5,45.7,51.1,29.7,15.8,9.7,10.1,8.6];
+let rd10P=[0.55,0.028,0.84,0.024,33,6.2];   // alpha, beta, gamma, delta, x0, y0
+function lvSolve(p,tEnd=20,h=0.01){
+  const [a,b,g,d,x0,y0]=p; let x=x0,y=y0; const T=[0],X=[x],Y=[y]; const n=Math.round(tEnd/h);
+  const f=(x,y)=>[a*x-b*x*y, d*x*y-g*y];
+  for(let k=1;k<=n;k++){
+    const k1=f(x,y),k2=f(x+h/2*k1[0],y+h/2*k1[1]),k3=f(x+h/2*k2[0],y+h/2*k2[1]),k4=f(x+h*k3[0],y+h*k3[1]);
+    x+=h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]); y+=h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);
+    if(!isFinite(x)||!isFinite(y)||x>1e6||y>1e6) return null;
+    T.push(k*h); X.push(x); Y.push(y);
+  }
+  return {T,X,Y,h};
+}
+function lvErr(p){
+  if(p.some(v=>v<=0)) return 1e12;
+  const s=lvSolve(p,20,0.02); if(!s) return 1e12; let e=0;
+  for(let i=0;i<21;i++){const k=Math.round(i/s.h); e+=(s.X[k]-HARE[i])**2+(s.Y[k]-LYNX[i])**2;}
+  return e;
+}
+function rd10Draw(){
+  const s=lvSolve(rd10P,20,0.01); if(!s) return;
+  const yrs=s.T.map(t=>1900+t), st=5, Ts=yrs.filter((_,i)=>i%st===0), Xs=s.X.filter((_,i)=>i%st===0), Ys=s.Y.filter((_,i)=>i%st===0);
+  Plotly.react('rd10-plot1',[
+    {x:Ts,y:Xs,name:'Hare (model)',mode:'lines',line:{color:'#56d364',width:2}},
+    {x:Ts,y:Ys,name:'Lynx (model)',mode:'lines',line:{color:'#f47067',width:2}},
+    {x:LH_t,y:HARE,name:'Hare pelts (data)',mode:'markers+lines',line:{color:'#56d364',width:1,dash:'dot'},marker:{color:'#56d364',size:8,line:{color:'#0a1220',width:1}}},
+    {x:LH_t,y:LYNX,name:'Lynx pelts (data)',mode:'markers+lines',line:{color:'#f47067',width:1,dash:'dot'},marker:{color:'#f47067',size:8,symbol:'diamond',line:{color:'#0a1220',width:1}}}
+  ],L('Hudson\'s Bay Company records vs Lotka–Volterra','Year','Pelts (thousands)'),CFG);
+  Plotly.react('rd10-plot2',[
+    {x:Xs,y:Ys,name:'Model orbit',mode:'lines',line:{color:'#4dd0e1',width:2}},
+    {x:HARE,y:LYNX,name:'Data 1900–1920',mode:'markers+lines',line:{color:'#f0b429',width:1.2},marker:{color:'#f0b429',size:8},text:LH_t.map(String),hovertemplate:'%{text}: hare %{x}, lynx %{y}<extra></extra>'},
+    {x:[rd10P[2]/rd10P[3]],y:[rd10P[0]/rd10P[1]],name:'Equilibrium',mode:'markers',marker:{color:'#bb9af7',size:13,symbol:'star'}}
+  ],L('Phase plane: lynx vs hare','Hare (thousands)','Lynx (thousands)'),CFG);
+  const [a,b,g,d]=rd10P;
+  $('rd10-a').textContent=a.toFixed(3); $('rd10-b').textContent=b.toFixed(4);
+  $('rd10-g').textContent=g.toFixed(3); $('rd10-d').textContent=d.toFixed(4);
+  $('rd10-T').textContent=(2*Math.PI/Math.sqrt(a*g)).toFixed(1)+' yr';
+  $('rd10-rms').textContent=Math.sqrt(lvErr(rd10P)/42).toFixed(1)+' thousand';
+}
+window.rd10Fit=function(){
+  const btn=document.querySelector('#rd10 .btn-primary'); btn.disabled=true; btn.textContent='⏳ Fitting…';
+  fitJob('lv',{p0:rd10P,H:HARE,L:LYNX}).then(x=>{ rd10P=x; rd10Draw(); })
+    .finally(()=>{ btn.disabled=false; btn.textContent='⚙ Fit Lotka–Volterra to data'; });
+};
+window.rd10Use=function(){
+  const [a,b,g,d,x0,y0]=rd10P;
+  const set=(id,v,dp)=>{const el=$('s10-'+id); if(!el) return; el.value=v; const t=$('s10-'+id+'-v'); if(t) t.textContent=(+el.value).toFixed(dp);};
+  set('a',a,2); set('b',b,3); set('g',g,2); set('d',d,3); set('x0',Math.round(x0),0); set('y0',Math.round(y0),0);
+  if(typeof runLV==='function') runLV();
+  const p=$('s10-plot1'); if(p) p.scrollIntoView({behavior:'smooth',block:'center'});
+};
+
+/* ---------- 24: Kepler III ---------- */
+const AU=1.495978707e11, YR=365.25*86400, DAY=86400, G=6.674e-11;
+const KEP={
+  sun:{unitA:'AU',unitT:'years',sa:AU,st:YR,M:1.989e30,Mname:'Sun',bodies:[
+    ['Mercury',0.3871,0.2408,0.206],['Venus',0.7233,0.6152,0.007],['Earth',1.0000,1.0000,0.017],['Mars',1.5237,1.8809,0.093],
+    ['Ceres',2.767,4.60,0.076],['Jupiter',5.2029,11.862,0.049],['Saturn',9.537,29.457,0.057],['Halley\'s comet',17.83,75.3,0.967],
+    ['Uranus',19.19,84.01,0.046],['Neptune',30.07,164.8,0.010],['Pluto',39.48,247.9,0.249]]},
+  jup:{unitA:'10³ km',unitT:'days',sa:1e6,st:DAY,M:1.898e27,Mname:'Jupiter',bodies:[
+    ['Io',421.7,1.769,0.004],['Europa',671.0,3.551,0.009],['Ganymede',1070.4,7.155,0.001],['Callisto',1882.7,16.689,0.007]]},
+  earth:{unitA:'10³ km',unitT:'days',sa:1e6,st:DAY,M:5.972e24,Mname:'Earth',bodies:[
+    ['ISS (≈420 km up)',6.79,0.0644,0.0005],['GPS satellite',26.56,0.4986,0.01],['Geostationary',42.164,0.99727,0],['Moon',384.4,27.32,0.055]]}
+};
+window.rd24Run=function(){
+  const D=KEP[$('rd24-ds').value], B=D.bodies;
+  const la=B.map(b=>Math.log10(b[1])), lt=B.map(b=>Math.log10(b[2])), fit=linfit(la,lt);
+  // mass from each body, then geometric mean
+  const Ms=B.map(b=>4*Math.PI**2*(b[1]*D.sa)**3/(G*(b[2]*D.st)**2));
+  const Mfit=Math.exp(Ms.reduce((s,m)=>s+Math.log(m),0)/Ms.length);
+  const amin=Math.min(...B.map(b=>b[1]))/1.6, amax=Math.max(...B.map(b=>b[1]))*1.6, xa=[],yt=[];
+  for(let k=0;k<=60;k++){const a=amin*Math.pow(amax/amin,k/60); xa.push(a); yt.push(2*Math.PI*Math.sqrt((a*D.sa)**3/(G*D.M))/D.st);}
+  Plotly.react('rd24-plot',[
+    {x:xa,y:yt,name:`Theory T = 2π√(a³/GM), M = mass of ${D.Mname}`,mode:'lines',line:{color:'#4dd0e1',width:2}},
+    {x:B.map(b=>b[1]),y:B.map(b=>b[2]),text:B.map(b=>b[0]),name:'Observed orbits',mode:'markers+text',textposition:B.map(b=>b[0].startsWith('Halley')?'bottom right':'top left'),
+     textfont:{color:'#cdd9e8',size:12},marker:{color:'#f0b429',size:11,line:{color:'#0a1220',width:1}},
+     hovertemplate:'%{text}<br>a = %{x} '+D.unitA+'<br>T = %{y} '+D.unitT+'<extra></extra>'}
+  ],L(`Kepler's third law — bodies orbiting ${D.Mname}`,`Semi-major axis a (${D.unitA})`,`Orbital period T (${D.unitT})`,{x:{type:'log',dtick:1},y:{type:'log',dtick:1}}),CFG);
+  $('rd24-slope').textContent=fit.m.toFixed(4);
+  $('rd24-M').textContent=Mfit.toExponential(3)+' kg';
+  $('rd24-Mref').textContent=D.M.toExponential(3)+' kg';
+  $('rd24-err').textContent=((Mfit/D.M-1)*100).toFixed(2)+' %';
+  let h='<table class="tbl"><tr><th>Body</th><th>a ('+D.unitA+')</th><th>T ('+D.unitT+')</th><th>Eccentricity e</th><th>T²/a³</th><th>M from this orbit (kg)</th></tr>';
+  B.forEach((b,i)=>{h+=`<tr><td>${b[0]}</td><td>${b[1]}</td><td>${b[2]}</td><td>${b[3]}</td><td>${(b[2]**2/b[1]**3).toPrecision(4)}</td><td>${Ms[i].toExponential(3)}</td></tr>`;});
+  $('rd24-tbl').innerHTML=h+'</table>';
+};
+
+// draw each card the first time it becomes visible
+const RD={rd1:()=>rd1Run(), rd9:()=>rd9Run(), rd10:()=>rd10Draw(), rd24:()=>rd24Run()};
+const done=new Set();
+function tryDraw(){
+  for(const id in RD){ const el=$(id); if(!el||done.has(id)) continue;
+    if(el.offsetParent!==null && el.offsetWidth>0){ done.add(id); try{RD[id]();}catch(e){console.warn('realdata',id,e);} } }
+  for(const id of done){ const el=$(id); if(el&&el.offsetParent!==null) el.querySelectorAll('.js-plotly-plot').forEach(p=>{ if(p.offsetWidth && Math.abs((p._fullLayout||{}).width-p.offsetWidth)>4) Plotly.Plots.resize(p); }); }
+}
+document.addEventListener('click',()=>setTimeout(tryDraw,120),true);
+window.addEventListener('load',()=>setTimeout(tryDraw,400));
+})();
+</script>
+
+<script>
+/* ======================= timeline-driven animations ======================= */
+(function(){
+const A = window.SB_ANIM = window.SB_ANIM || {};
+const num = id => { const e=document.getElementById(id); return e ? +e.value : NaN; };
+const chk = id => { const e=document.getElementById(id); return !!(e && e.checked); };
+const S = (id,re) => { const el=document.getElementById(id); if(!el||!el.data) return null;
+  return el.data.find(d=>d.name!=='__sb' && d.x && d.x.length>1 && (re instanceof RegExp?re.test(d.name||''):d.name===re)) || null; };
+const maxAbs = a => a ? a.reduce((m,v)=>Math.max(m,Math.abs(v)),0) : 0;
+const FONT = '13px "Cascadia Code",Consolas,monospace';
+function text(ctx,s,x,y,col,al){ ctx.fillStyle=col||'#cdd9e8'; ctx.font=FONT; ctx.textAlign=al||'left'; ctx.fillText(s,x,y); }
+function arrow(ctx,x1,y1,x2,y2,col,w){ const L=Math.hypot(x2-x1,y2-y1); if(L<2) return; ctx.strokeStyle=ctx.fillStyle=col; ctx.lineWidth=w||3;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); const a=Math.atan2(y2-y1,x2-x1), h=Math.min(10,L*0.5);
+  ctx.beginPath(); ctx.moveTo(x2,y2); ctx.lineTo(x2-h*Math.cos(a-0.45),y2-h*Math.sin(a-0.45)); ctx.lineTo(x2-h*Math.cos(a+0.45),y2-h*Math.sin(a+0.45)); ctx.closePath(); ctx.fill(); }
+function spring(ctx,x1,y,x2,coils,amp,col){ ctx.strokeStyle=col; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x1,y);
+  const n=coils*2, L=x2-x1, lead=Math.min(14,L*0.1); ctx.lineTo(x1+lead,y);
+  for(let i=1;i<n;i++) ctx.lineTo(x1+lead+(L-2*lead)*i/n, y+(i%2?-amp:amp)); ctx.lineTo(x2-lead,y); ctx.lineTo(x2,y); ctx.stroke(); }
+const fmt = (v,d=2) => isFinite(v) ? (Math.abs(v)>=1e5||(Math.abs(v)<1e-3&&v!==0) ? v.toExponential(2) : v.toFixed(d)) : '—';
+
+/* ---------- 1: falling object ---------- */
+A['1'] = { h:230, draw(ctx,W,H,T,V){
+  const pos=S('s1-plot2',/RK4/)||S('s1-plot2',/Position/), y=V('s1-plot2',/RK4/), v=V('s1-plot1','RK4');
+  const ymax=pos?Math.max(...pos.y.map(Math.abs),1e-9):1, m=num('s1-m'), b=num('s1-b'), g=num('s1-g'), vT=m*g/b;
+  const top=24, bot=H-24, x0=W*0.28;
+  ctx.strokeStyle='#30363d'; ctx.lineWidth=1; for(let k=0;k<=5;k++){ const yy=top+(bot-top)*k/5; ctx.beginPath(); ctx.moveTo(x0-40,yy); ctx.lineTo(x0+40,yy); ctx.stroke(); text(ctx,fmt(ymax*k/5,1)+' m',x0-48,yy+4,'#8299b8','right'); }
+  const by=top+(bot-top)*Math.min(1,Math.abs(y)/ymax);
+  ctx.fillStyle='#4dd0e1'; ctx.beginPath(); ctx.arc(x0,by,11,0,7); ctx.fill();
+  const Fg=50, Fd=Fg*Math.min(1.5,Math.abs(b*v)/(m*g||1));
+  arrow(ctx,x0+22,by,x0+22,by+Fg,'#f47067'); text(ctx,'mg',x0+30,by+Fg,'#f47067');
+  if(Fd>2){ arrow(ctx,x0+22,by,x0+22,by-Fd,'#56d364'); text(ctx,'bv',x0+30,by-Fd+10,'#56d364'); }
+  // speedometer
+  const bx=W*0.55, bw=W*0.38, f=Math.min(1,Math.abs(v)/Math.abs(vT||1));
+  text(ctx,'speed',bx,top+10,'#a3b8d2'); ctx.fillStyle='#1c2738'; ctx.fillRect(bx,top+20,bw,22); ctx.fillStyle='#4dd0e1'; ctx.fillRect(bx,top+20,bw*f,22);
+  ctx.strokeStyle='#f0b429'; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(bx+bw,top+14); ctx.lineTo(bx+bw,top+48); ctx.stroke(); ctx.setLineDash([]);
+  text(ctx,`v = ${fmt(v)} m/s   (${(f*100).toFixed(0)}% of v_T = ${fmt(vT)} m/s)`,bx,top+66);
+  text(ctx,`fallen  y = ${fmt(y)} m`,bx,top+92); text(ctx,`drag / weight = ${fmt(Math.abs(b*v)/(m*g),3)}`,bx,top+118);
+  text(ctx,'drag = weight  →  terminal velocity',bx,top+150,'#8299b8');
+}};
+
+/* ---------- 2: harmonic oscillator ---------- */
+A['2'] = { h:190, draw(ctx,W,H,T,V){
+  const tr=S('s2-plot1','RK4'), x=V('s2-plot1','RK4'), A0=Math.max(maxAbs(tr&&tr.y),1e-9);
+  const F0=num('s2-F0'), om=num('s2-om'), wallX=40, cy=H*0.55, eq=W*0.5, sc=(W*0.5-110)/A0, bxw=56;
+  ctx.fillStyle='#161b22'; ctx.fillRect(wallX-14,cy-60,14,100); ctx.strokeStyle='#4dd0e1'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(wallX,cy-60); ctx.lineTo(wallX,cy+40); ctx.stroke();
+  ctx.strokeStyle='#30363d'; ctx.beginPath(); ctx.moveTo(wallX,cy+30); ctx.lineTo(W-20,cy+30); ctx.stroke();
+  ctx.setLineDash([4,4]); ctx.strokeStyle='#5a7396'; ctx.beginPath(); ctx.moveTo(eq,cy-60); ctx.lineTo(eq,cy+40); ctx.stroke(); ctx.setLineDash([]); text(ctx,'x = 0',eq,cy-66,'#8299b8','center');
+  const mx=eq+x*sc; spring(ctx,wallX,cy,mx-bxw/2,12,12,'#a3b8d2');
+  ctx.fillStyle='#f0b429'; ctx.fillRect(mx-bxw/2,cy-28,bxw,56); text(ctx,'m',mx,cy+5,'#0a1220','center');
+  if(F0>0){ const F=F0*Math.cos(om*T), L=40*F/(F0||1); arrow(ctx,mx,cy-40,mx+L,cy-40,'#bb9af7'); text(ctx,'F₀cos ωt',mx+L+(L>=0?6:-6),cy-44,'#bb9af7',L>=0?'left':'right'); }
+  text(ctx,`t = ${fmt(T)} s    x = ${fmt(x,3)} m`,W-20,22,'#cdd9e8','right');
+}};
+
+/* ---------- circuits (RC, RLC) ---------- */
+function charges(tr, T){ // cumulative ∫I dt, cached per trace
+  if(!tr) return 0; if(!tr.__q||tr.__q.src!==tr.y){ const q=[0]; for(let i=1;i<tr.x.length;i++) q.push(q[i-1]+0.5*(tr.y[i]+tr.y[i-1])*(tr.x[i]-tr.x[i-1])); tr.__q={src:tr.y,q}; }
+  const x=tr.x,q=tr.__q.q; let lo=0,hi=x.length-1; if(T<=x[0]) return 0; if(T>=x[hi]) return q[hi]; while(hi-lo>1){const m=(lo+hi)>>1; if(x[m]<=T) lo=m; else hi=m;} return q[lo]; }
+function qmax(tr){ if(!tr) return 1; charges(tr,tr.x[tr.x.length-1]); return maxAbs(tr.__q.q)||1; }
+function circuit(ctx,W,H,parts,{vc,vcMax,I,Imax,q,qScale,label}){
+  const L=40,R=W*0.62,Tp=30,B=H-30; // loop rectangle
+  const path=[[L,B],[L,Tp],[R,Tp],[R,B],[L,B]], per=[]; let tot=0;
+  for(let i=0;i<4;i++){ const d=Math.hypot(path[i+1][0]-path[i][0],path[i+1][1]-path[i][1]); per.push(d); tot+=d; }
+  ctx.strokeStyle='#5a7396'; ctx.lineWidth=2; ctx.beginPath(); path.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+  const glowI=Math.min(1,Math.abs(I)/(Imax||1));
+  parts.forEach(p=>{ const [x,y,vert]=p.at; ctx.fillStyle='#0d1117';
+    if(p.k==='src'){ ctx.fillRect(x-14,y-26,28,52); ctx.strokeStyle='#f0b429'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x-14,y-6); ctx.lineTo(x+14,y-6); ctx.stroke(); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x-8,y+6); ctx.lineTo(x+8,y+6); ctx.stroke(); text(ctx,p.lab,x-22,y+4,'#f0b429','right'); }
+    if(p.k==='R'){ ctx.fillRect(x-34,y-12,68,24); ctx.strokeStyle='#cdd9e8'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x-34,y); for(let i=0;i<=8;i++) ctx.lineTo(x-28+i*7,y+(i%2?-9:9)); ctx.lineTo(x+34,y); ctx.stroke(); text(ctx,'R',x,y-16,'#cdd9e8','center'); }
+    if(p.k==='L'){ ctx.fillRect(x-36,y-14,72,28); ctx.strokeStyle=`rgba(187,154,247,${0.45+0.55*glowI})`; ctx.lineWidth=2+3*glowI; ctx.beginPath(); for(let i=0;i<5;i++) ctx.arc(x-28+i*14,y,7,Math.PI,0); ctx.stroke(); text(ctx,'L',x,y-18,'#bb9af7','center'); }
+    if(p.k==='C'){ ctx.fillRect(x-26,y-16,52,32); ctx.strokeStyle='#4dd0e1'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x-22,y-6); ctx.lineTo(x+22,y-6); ctx.moveTo(x-22,y+6); ctx.lineTo(x+22,y+6); ctx.stroke();
+      const n=Math.round(6*Math.min(1,Math.abs(vc)/(vcMax||1))), up=vc>=0; ctx.font='bold 12px monospace'; ctx.textAlign='center';
+      for(let i=0;i<n;i++){ const xx=x-18+i*7.2; ctx.fillStyle='#f47067'; ctx.fillText(up?'+':'−',xx,y-10); ctx.fillStyle='#4dd0e1'; ctx.fillText(up?'−':'+',xx,y+18); }
+      text(ctx,'C',x+32,y+4,'#4dd0e1'); }
+  });
+  // moving charges (dots move with the current, spacing 26 px)
+  const off=((q*qScale)%26+26)%26; ctx.fillStyle='#f0b429';
+  for(let s=off;s<tot;s+=26){ let r=s,i=0; while(i<3&&r>per[i]){ r-=per[i]; i++; } const [x1,y1]=path[i],[x2,y2]=path[i+1], f=r/per[i];
+    const px=x1+(x2-x1)*f, py=y1+(y2-y1)*f; if(parts.some(p=>Math.abs(px-p.at[0])<38&&Math.abs(py-p.at[1])<28)) continue; ctx.beginPath(); ctx.arc(px,py,3.2,0,7); ctx.fill(); }
+  const bx=R+40; text(ctx,label[0],bx,44); text(ctx,label[1],bx,70); text(ctx,label[2]||'',bx,96,'#8299b8'); text(ctx,label[3]||'',bx,122,'#8299b8');
+  return {bx};
+}
+function bars(ctx,x,y,w,items){ items.forEach((it,i)=>{ const yy=y+i*26; text(ctx,it[0],x,yy+13,'#a3b8d2'); ctx.fillStyle='#1c2738'; ctx.fillRect(x+44,yy,w,16); ctx.fillStyle=it[2]; ctx.fillRect(x+44,yy,w*Math.max(0,Math.min(1,it[1])),16); }); }
+A['7'] = { h:220, draw(ctx,W,H,T,V){
+  const vc=V('s7-plot1',/^V_C/), Itr=S('s7-plot2',/^I /), I=V('s7-plot2',/^I /), Vs=num('s7-Vs');
+  const vcMax=Math.max(Math.abs(Vs),maxAbs(S('s7-plot1',/^V_C/)&&S('s7-plot1',/^V_C/).y),1e-9), Imax=maxAbs(Itr&&Itr.y)||1;
+  const q=charges(Itr,T), qs=26*5/qmax(Itr);
+  const r=circuit(ctx,W,H,[{k:'src',at:[40,H/2],lab:'Vs'},{k:'R',at:[W*0.31,30]},{k:'C',at:[W*0.62,H/2]}],
+    {vc,vcMax,I,Imax,q,qScale:qs,label:[`t = ${fmt(T,3)} s`,`V_C = ${fmt(vc,3)} V   I = ${fmt(I,3)} mA`,'Charges flow while I ≠ 0;','plates fill as V_C → V_s.']});
+  bars(ctx,r.bx,140,Math.max(60,W-r.bx-70),[['V_C',vc/vcMax,'#4dd0e1'],['I',Math.abs(I)/Imax,'#f0b429']]);
+}};
+A['4'] = { h:220, draw(ctx,W,H,T,V){
+  const vc=V('s4-plot1',/^V_C/), Itr=S('s4-plot1',/^I /), I=V('s4-plot1',/^I /), EC=V('s4-plot2','E_C'), EL=V('s4-plot2','E_L'), Et=V('s4-plot2','Total Energy');
+  const vcTr=S('s4-plot1',/^V_C/), vcMax=Math.max(maxAbs(vcTr&&vcTr.y),1e-9), Imax=maxAbs(Itr&&Itr.y)||1, E0=Math.max(maxAbs((S('s4-plot2','Total Energy')||{}).y),1e-12);
+  const q=charges(Itr,T), qs=26*3/qmax(Itr);
+  const r=circuit(ctx,W,H,[{k:'src',at:[40,H/2],lab:'V₀'},{k:'R',at:[W*0.2,30]},{k:'L',at:[W*0.44,30]},{k:'C',at:[W*0.62,H/2]}],
+    {vc,vcMax,I,Imax,q,qScale:qs,label:[`t = ${fmt(T,3)} s`,`V_C = ${fmt(vc,3)} V   I = ${fmt(I,3)} A`]});
+  bars(ctx,r.bx,86,Math.max(60,W-r.bx-70),[['E_C',EC/E0,'#4dd0e1'],['E_L',EL/E0,'#bb9af7'],['E',Et/E0,'#56d364']]);
+  text(ctx,'Energy sloshes between C and L;',r.bx,176,'#8299b8'); text(ctx,'the resistor R drains it.',r.bx,196,'#8299b8');
+}};
+
+/* ---------- 25: rocket ---------- */
+A['25'] = { h:260, draw(ctx,W,H,T,V){
+  const alt=V('s25-plot2',/RK4/), v=V('s25-plot1',/RK4/), atr=S('s25-plot2',/RK4/), amax=Math.max(maxAbs(atr&&atr.y),1e-9);
+  const bo=S('s25-plot1','Burnout'), tb=bo?bo.x[0]:num('s25-tb'), burning=T<tb;
+  const gy=H-22, top=22, x0=W*0.3, ry=gy-(gy-top-40)*Math.max(0,alt)/amax;
+  const sky=ctx.createLinearGradient(0,top,0,gy); sky.addColorStop(0,'#05070d'); sky.addColorStop(1,'#13233a'); ctx.fillStyle=sky; ctx.fillRect(0,0,W,gy);
+  ctx.fillStyle='#2a3a2a'; ctx.fillRect(0,gy,W,H-gy);
+  for(let k=0;k<=4;k++){ const yy=gy-(gy-top-40)*k/4; ctx.strokeStyle='#233048'; ctx.beginPath(); ctx.moveTo(x0-60,yy); ctx.lineTo(x0-40,yy); ctx.stroke(); text(ctx,fmt(amax*k/4,0)+' km',x0-66,yy+4,'#8299b8','right'); }
+  if(burning){ ctx.fillStyle='rgba(240,180,41,.9)'; ctx.beginPath(); ctx.moveTo(x0-7,ry+26); ctx.lineTo(x0+7,ry+26); ctx.lineTo(x0,ry+26+18+8*Math.random()); ctx.fill();
+    ctx.fillStyle='rgba(244,112,103,.7)'; ctx.beginPath(); ctx.moveTo(x0-5,ry+26); ctx.lineTo(x0+5,ry+26); ctx.lineTo(x0,ry+40); ctx.fill(); }
+  ctx.fillStyle='#cdd9e8'; ctx.beginPath(); ctx.moveTo(x0,ry-26); ctx.lineTo(x0+9,ry-8); ctx.lineTo(x0+9,ry+26); ctx.lineTo(x0-9,ry+26); ctx.lineTo(x0-9,ry-8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#f47067'; ctx.beginPath(); ctx.moveTo(x0-9,ry+12); ctx.lineTo(x0-17,ry+28); ctx.lineTo(x0-9,ry+26); ctx.fill(); ctx.beginPath(); ctx.moveTo(x0+9,ry+12); ctx.lineTo(x0+17,ry+28); ctx.lineTo(x0+9,ry+26); ctx.fill();
+  const bx=W*0.52; text(ctx,`t = ${fmt(T,1)} s`,bx,44); text(ctx,`altitude = ${fmt(alt,2)} km`,bx,70); text(ctx,`velocity = ${fmt(v,1)} m/s`,bx,96);
+  text(ctx,burning?`engine burning (burnout at ${fmt(tb,1)} s)`:'burnout: coasting under gravity',bx,122,burning?'#f0b429':'#8299b8');
+  const m0=num('s25-m0'), fp=num('s25-fp'), f=burning?1-fp*T/tb:1-fp; text(ctx,`mass = ${fmt(m0*f,0)} kg (${(f*100).toFixed(0)}% of m₀)`,bx,148,'#a3b8d2');
+}};
+
+/* ---------- 12: draining tank (Torricelli) ---------- */
+A['12'] = { h:250, draw(ctx,W,H,T,V){
+  const h=V('s12-plot1','RK4'), v=V('s12-plot2','RK4'), h0=num('s12-h0'), g=9.81;
+  const tx=60, tw=Math.min(220,W*0.3), tb=H-30, tt=30, scale=(tb-tt)/Math.max(h0,1e-9), lvl=tb-Math.max(0,h)*scale;
+  ctx.fillStyle='rgba(77,208,225,.25)'; ctx.fillRect(tx,lvl,tw,tb-lvl); ctx.fillStyle='rgba(77,208,225,.6)'; ctx.fillRect(tx,lvl,tw,3);
+  ctx.strokeStyle='#a3b8d2'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(tx,tt-10); ctx.lineTo(tx,tb); ctx.lineTo(tx+tw,tb); ctx.lineTo(tx+tw,tb-14); ctx.moveTo(tx+tw,tb-24); ctx.lineTo(tx+tw,tt-10); ctx.stroke();
+  ctx.setLineDash([4,4]); ctx.strokeStyle='#5a7396'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(tx-8,tt); ctx.lineTo(tx+tw+8,tt); ctx.stroke(); ctx.setLineDash([]); text(ctx,'h₀',tx-12,tt+4,'#8299b8','right');
+  if(h>1e-4 && v>1e-4){ // jet: x = v t, y = g t²/2, drawn to the same scale
+    ctx.strokeStyle='rgba(77,208,225,.85)'; ctx.lineWidth=4; ctx.beginPath(); const ox=tx+tw, oy=tb-19; ctx.moveTo(ox,oy);
+    for(let s=0;s<1;s+=0.02){ const X=ox+v*s*scale, Y=oy+0.5*g*s*s*scale; if(Y>H-4||X>W-10) break; ctx.lineTo(X,Y); } ctx.stroke(); }
+  const bx=tx+tw+Math.min(260,W*0.3); text(ctx,`t = ${fmt(T,1)} s`,bx,44); text(ctx,`water height h = ${fmt(h,3)} m`,bx,70); text(ctx,`exit speed v = √(2gh)·C_d = ${fmt(v,2)} m/s`,bx,96);
+  text(ctx,'The jet weakens as the level falls.',bx,128,'#8299b8');
+}};
+
+/* ---------- 6: radioactive decay ---------- */
+A['6'] = { h:200, draw(ctx,W,H,T,V){
+  const a=S('s6-plot1',/^N_A/); if(!a) return; const N0=a.y[0]||1, fA=V('s6-plot1',/^N_A/)/N0, chain=chk('s6-chain');
+  const fB=chain?V('s6-plot1',/^N_B/)/N0:0; const cols=Math.max(10,Math.floor((W*0.6)/16)), rows=10, n=cols*rows;
+  if(!A['6'].order||A['6'].order.length!==n){ let s=12345; const r=()=>((s=(s*16807)%2147483647)/2147483647); A['6'].order=Array.from({length:n},(_,i)=>i).sort(()=>r()-0.5);
+    A['6'].order2=Array.from({length:n},(_,i)=>i).sort(()=>r()-0.5); }
+  const nA=Math.round(n*fA), nC=Math.round(n*Math.max(0,1-fA-fB)); const state=new Array(n).fill(0);
+  A['6'].order.slice(nA).forEach(i=>state[i]=chain?1:2); if(chain){ let c=0; for(const i of A['6'].order2){ if(c>=nC) break; if(state[i]===1){ state[i]=2; c++; } } }
+  for(let i=0;i<n;i++){ const x=24+(i%cols)*16, y=26+Math.floor(i/cols)*16; ctx.fillStyle=state[i]===0?'#4dd0e1':state[i]===1?'#56d364':'#3a4658'; ctx.beginPath(); ctx.arc(x,y,5.5,0,7); ctx.fill(); }
+  const bx=24+cols*16+20; text(ctx,`t = ${fmt(T,3)} s`,bx,40); text(ctx,`parent left: ${(fA*100).toFixed(1)}%`,bx,66,'#4dd0e1');
+  if(chain) text(ctx,`daughter: ${(fB*100).toFixed(1)}%`,bx,92,'#56d364'); text(ctx,chain?'grey = stable end product':'grey = decayed',bx,chain?118:92,'#8299b8');
+  text(ctx,`each dot ≈ ${fmt(N0/n,0)} nuclei`,bx,chain?144:118,'#8299b8');
+}};
+
+/* ---------- 8: Newton cooling ---------- */
+A['8'] = { h:220, draw(ctx,W,H,T,V){
+  const Tt=V('s8-plot1','T(t)'), T0=num('s8-T0'), Te=num('s8-Te'), lo=Math.min(T0,Te), hi=Math.max(T0,Te), f=(Tt-lo)/((hi-lo)||1);
+  const col=`hsl(${Math.round(215-205*Math.max(0,Math.min(1,f)))},75%,52%)`;
+  const cx=110, cy=H-40; // cup
+  ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(cx-55,cy-110); ctx.lineTo(cx+55,cy-110); ctx.lineTo(cx+42,cy); ctx.lineTo(cx-42,cy); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#cdd9e8'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(cx-60,cy-125); ctx.lineTo(cx-44,cy+4); ctx.lineTo(cx+44,cy+4); ctx.lineTo(cx+60,cy-125); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx+66,cy-62,20,-1.2,1.2); ctx.stroke();
+  const steam=Math.max(0,(Tt-Te)/((T0-Te)||1)); ctx.strokeStyle=`rgba(205,217,232,${0.6*steam})`; ctx.lineWidth=2;
+  for(let k=-1;k<=1;k++){ ctx.beginPath(); for(let s=0;s<40;s++){ const y=cy-130-s*1.6, x=cx+k*22+6*Math.sin(s*0.3+T*2+k); s?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); }
+  // thermometer
+  const tx=W*0.36, tt=26, tb=H-30, ft=Math.max(0,Math.min(1,f)); ctx.fillStyle='#1c2738'; ctx.fillRect(tx-6,tt,12,tb-tt); ctx.fillStyle='#f47067'; ctx.fillRect(tx-6,tb-(tb-tt)*ft,12,(tb-tt)*ft);
+  ctx.beginPath(); ctx.arc(tx,tb+6,11,0,7); ctx.fill(); text(ctx,fmt(hi,0)+'°',tx+14,tt+8,'#8299b8'); text(ctx,fmt(lo,0)+'°',tx+14,tb,'#8299b8');
+  const bx=W*0.45; text(ctx,`t = ${fmt(T,2)} min`,bx,44); text(ctx,`T = ${fmt(Tt,2)} °C`,bx,70); text(ctx,`surroundings = ${fmt(Te,1)} °C`,bx,96,'#a3b8d2');
+  text(ctx,`gap to surroundings: ${fmt(Tt-Te,2)} °C`,bx,122,'#a3b8d2'); text(ctx,'Cooling slows as the gap shrinks.',bx,154,'#8299b8');
+}};
+})();
+</script>
+
+<script>
+/* ======================= SIMBAR: unified controls ======================= */
+(function(){
+const $ = id => document.getElementById(id);
+const RAF = window.__sbRAF || window.requestAnimationFrame.bind(window);
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3];
+const has = n => typeof window[n] === 'function';
+const call = n => { if (has(n)) window[n](); };
+
+/* native animations: start/stop pairs (paused by freezing the virtual clock) */
+const SS = {
+  '3':['startPendAnim','stopPendAnim',()=>typeof pendAnimId!=='undefined'&&pendAnimId],
+  '29':['startChainAnim','stopChainAnim',()=>typeof s29AnimId!=='undefined'&&s29AnimId],
+  '32':['startElasticAnim','stopElasticAnim',()=>typeof s32AnimId!=='undefined'&&s32AnimId],
+  '14':['startDPAnim','stopDPAnim',()=>typeof dpAnimId!=='undefined'&&dpAnimId],
+  '30':['startKuramotoAnim','stopKuramotoAnim',()=>typeof s30AnimId!=='undefined'&&s30AnimId],
+  '21':['startMaxwellAnim','stopMaxwellAnim',()=>typeof mxAnimId!=='undefined'&&mxAnimId],
+  '26':['startWaveAnim','stopWaveAnim',()=>typeof waveAnimId!=='undefined'&&waveAnimId],
+  '31':['startMembraneAnim','stopMembraneAnim',()=>typeof s31AnimId!=='undefined'&&s31AnimId],
+  '27':['startHeatAnim','stopHeatAnim',()=>typeof heatAnimId!=='undefined'&&heatAnimId],
+  '28':['startSchrodingerAnim','stopSchrodingerAnim',()=>typeof schroAnimId!=='undefined'&&schroAnimId]
+};
+/* native animations with their own play state */
+const TG = {
+  '16':{on:()=>typeof s16AnimPlaying!=='undefined'&&s16AnimPlaying, toggle:()=>s16ToggleAnim(), rerun:()=>runCoupled()},
+  '18':{on:()=>typeof s18AnimPlaying!=='undefined'&&s18AnimPlaying, toggle:()=>s18ToggleAnim(), rerun:()=>runGyro()},
+  '17':{on:()=>typeof s17af!=='undefined'&&!!s17af, toggle:()=>s17Toggle(), rerun:()=>runEnergy()},
+  '20':{on:()=>typeof s20!=='undefined'&&!s20.paused, toggle:()=>s20TogglePlay(), rerun:null},
+  '19':{on:()=>typeof _s19anim!=='undefined'&&!!_s19anim,
+        toggle:()=>{ if(_s19anim){cancelAnimationFrame(_s19anim);_s19anim=null;} else if(_s19bl){_s19anim=requestAnimationFrame(_s19loop);} else runS19(); },
+        rerun:()=>runS19()}
+};
+const RESET = {'1':'resetFalling','14':'resetDP','22':'resetVanDerPol','19':'resetS19','20':'s20Reset','25':'resetRocket',
+  '6':'resetDecay','8':'resetCooling','9':'resetLogistic','10':'resetLV','12':'resetBernoulli','13':'resetBlackbody'};
+const STATIC = {'11':'Steady-state problem: φ(x) does not change in time. Move a slider to see the potential and field respond.'};
+window.SB_ANIM = window.SB_ANIM || {};
+
+const isTimeAxis = el => { const t=el.layout&&el.layout.xaxis&&el.layout.xaxis.title; const s=(t&&(t.text||t))||'';
+  return typeof s==='string' && /^\s*time\b|^\s*t\s*(\(|$)/i.test(s); };
+const unitOf = el => { const t=el.layout.xaxis.title; const m=((t&&(t.text||t))||'').match(/\(([^)]+)\)/); return m?m[1]:''; };
+function interp(x,y,T){ const n=x.length; if(!n) return NaN; if(T<=x[0]) return y[0]; if(T>=x[n-1]) return y[n-1];
+  let lo=0,hi=n-1; while(hi-lo>1){const m=(lo+hi)>>1; if(x[m]<=T) lo=m; else hi=m;}
+  const f=(T-x[lo])/((x[hi]-x[lo])||1); return y[lo]+(y[hi]-y[lo])*f; }
+const fmt = v => { if(!isFinite(v)) return '—'; const a=Math.abs(v); if(a!==0&&(a<1e-3||a>=1e5)) return v.toExponential(3); return (+v.toPrecision(4)).toString(); };
+function colorOf(el,i){ const fd=el._fullData&&el._fullData[i]; const d=el.data[i];
+  return (d.line&&d.line.color)||(d.marker&&typeof d.marker.color==='string'&&d.marker.color)||(fd&&fd.line&&fd.line.color)||(fd&&fd.marker&&fd.marker.color)||'#cdd9e8'; }
+const monotone = x => { for(let i=1;i<x.length;i+=Math.max(1,(x.length/50)|0)) if(!(x[i]>=x[i-1])) return false; return true; };
+const usable = (el,i) => { const d=el.data[i]; return d && d.name!=='__sb' && d.x && d.y && d.x.length>=10 && d.type!=='bar' && d.type!=='heatmap'; };
+
+class Sim {
+  constructor(sys, sec){
+    this.sys=sys; this.sec=sec; this.layout=sec.querySelector('.sim-layout');
+    this.kind = STATIC[sys] ? 'static' : (SS[sys]||TG[sys]) ? 'native' : 'cursor';
+    this.speedIdx=2; this.playing=false; this.T=null; this.dirty=false; this.prepared=null; this.lastRender=0;
+    this.build(); this.snapshot(); this.tidy();
+    sec.addEventListener('input', e=>{ if(!e.target.closest('.sb-bar,.rd-card')) this.dirty=true; }, true);
+    sec.addEventListener('change', e=>{ if(!e.target.closest('.sb-bar,.rd-card')) this.dirty=true; }, true);
+  }
+  build(){
+    const b=document.createElement('div'); b.className='sb-bar';
+    b.innerHTML = `<button class="btn btn-primary sb-play">▶ Play</button>
+      <button class="btn btn-sec sb-reset" title="Restore the default parameters">↺ Reset</button>
+      <label class="sb-speed">Speed <input type="range" min="0" max="${SPEEDS.length-1}" step="1" value="2"><b>×1</b></label>
+      ${this.kind==='cursor'?'<div class="sb-scrubw"><input type="range" class="sb-scrub" min="0" max="1000" value="0" title="Drag to move through time"><span class="sb-time">t = —</span></div>':''}
+      ${this.kind==='native'?'<span class="sb-note">Live animation</span>':''}
+      ${this.kind==='static'?`<span class="sb-note">${STATIC[this.sys]}</span>`:''}`;
+    this.sec.insertBefore(b, this.sec.firstChild);
+    this.bar=b; this.btn=b.querySelector('.sb-play'); this.scrub=b.querySelector('.sb-scrub'); this.tlab=b.querySelector('.sb-time');
+    const sp=b.querySelector('.sb-speed input'), sl=b.querySelector('.sb-speed b');
+    sp.addEventListener('input',()=>{ this.speedIdx=+sp.value; sl.textContent='×'+SPEEDS[this.speedIdx]; window.__sbRate=SPEEDS[this.speedIdx]; });
+    this.btn.addEventListener('click',()=> this.playing ? this.pause() : this.play());
+    b.querySelector('.sb-reset').addEventListener('click',()=>this.reset());
+    if(this.kind==='static'){ this.btn.disabled=true; this.btn.title='Nothing to animate: this is a steady-state problem'; b.querySelector('.sb-speed').classList.add('sb-hidden'); }
+    if(this.scrub) this.scrub.addEventListener('input',()=>{ if(!this.ensure()) return; if(this.playing) this.pause();
+      const P=this.prepared; this.T=P.t0+(P.t1-P.t0)*this.scrub.value/1000; this.render(true); });
+  }
+  snapshot(){ this.defaults=[...this.sec.querySelectorAll('input,select')].filter(e=>!e.closest('.sb-bar,.rd-card'))
+      .map(e=>[e, e.type==='checkbox'||e.type==='radio' ? e.checked : e.value]); }
+  tidy(){
+    this.sec.querySelectorAll('button').forEach(bt=>{
+      if(bt.closest('.sb-bar,.rd-card')) return;
+      const oc=bt.getAttribute('onclick')||'';
+      if(/^\s*(start\w*Anim|stop\w*Anim|s16ToggleAnim|s17Toggle|s18ToggleAnim|s20TogglePlay|s20Reset|runS19|reset(?!Sand)\w*)\s*\(/.test(oc)) { bt.classList.add('sb-hidden'); return; }
+      if(/^\s*▶/.test(bt.textContent)) bt.innerHTML=bt.innerHTML.replace('▶','⟳');
+    });
+    ['s16-speed','s18-speed'].forEach(id=>{ const e=$(id); if(e&&this.sec.contains(e)) (e.closest('label')||e).classList.add('sb-hidden'); });
+    if(this.sys==='20'){ const g=$('s20-gspeed'); if(g){ g.classList.add('sb-hidden'); const v=$('s20-gspeed-v'); if(v) v.classList.add('sb-hidden');
+        const lab=g.previousElementSibling; if(lab&&lab.tagName==='LABEL') lab.classList.add('sb-hidden'); } }
+  }
+  setBtn(){ this.btn.textContent = this.playing ? '⏸ Pause' : (this.kind==='cursor' && this.prepared && this.T!==null && this.T>=this.prepared.t1-1e-12 ? '↻ Replay' : '▶ Play'); }
+
+  /* ---------- cursor mode ---------- */
+  plots(){ return [...(this.layout||this.sec).querySelectorAll('.js-plotly-plot')].filter(p=>p.offsetParent!==null && p.data); }
+  prepare(){
+    const els=this.plots(); const timeP=[], pathP=[]; let lenMap=new Map();
+    for(const el of els){ if(!isTimeAxis(el)) continue;
+      const tr=[]; el.data.forEach((d,i)=>{ if(usable(el,i) && monotone(d.x)) { tr.push({i,name:d.name||('trace '+(i+1)),x:d.x,y:d.y,yaxis:d.yaxis||'y',color:colorOf(el,i)}); if(!lenMap.has(d.x.length)) lenMap.set(d.x.length,d.x); } });
+      if(tr.length) timeP.push({el,tr,unit:unitOf(el)}); }
+    let t0=Infinity,t1=-Infinity, indexMode=false;
+    timeP.forEach(p=>p.tr.forEach(t=>{ t0=Math.min(t0,t.x[0]); t1=Math.max(t1,t.x[t.x.length-1]); }));
+    for(const el of els){ if(isTimeAxis(el)) continue;
+      el.data.forEach((d,i)=>{ if(!usable(el,i)) return; const n=d.x.length; let tx=lenMap.get(n);
+        if(!tx && !timeP.length && n>=50){ indexMode=true; tx=Array.from({length:n},(_,k)=>k); }
+        if(tx) pathP.push({el,i,x:d.x,y:d.y,z:d.z,tx,color:colorOf(el,i),is3d:d.type==='scatter3d'}); }); }
+    if(indexMode && !timeP.length){ pathP.forEach(p=>{ t0=0; t1=Math.max(t1,p.tx.length-1); }); }
+    if(!timeP.length && !pathP.length) return null;
+    // keep one moving marker per path plot (the longest trace)
+    const byEl=new Map(); pathP.forEach(p=>{ const q=byEl.get(p.el); if(!q||p.x.length>q.x.length) byEl.set(p.el,p); });
+    const unit=timeP.length?timeP[0].unit:'';
+    this.prepared={timeP,pathP:[...byEl.values()],t0,t1,unit,indexMode,refs:new Map(els.map(e=>[e,e.data]))};
+    this.addReadouts(); return this.prepared;
+  }
+  ensure(){ const P=this.prepared; if(P && [...P.refs].every(([e,d])=>e.data===d && e.offsetParent!==null)) return P;
+    const T=this.T; const Q=this.prepare(); if(Q && T!==null) this.T=Math.min(Math.max(T,Q.t0),Q.t1); return Q; }
+  addReadouts(){
+    (this.prepared?this.prepared.timeP:[]).forEach(p=>{ let r=p.el.nextElementSibling;
+      if(!r||!r.classList.contains('sb-read')){ r=document.createElement('div'); r.className='sb-read'; p.el.after(r);
+        r.innerHTML='<span class="sb-hint">Press ▶ Play, drag the timeline, or hover over the plot to read values.</span>'; }
+      p.read=r;
+      if(!p.el.__sbHover){ p.el.__sbHover=true; p.el.on('plotly_hover',ev=>{ if(this.playing||!this.prepared) return; const x=ev.points&&ev.points[0]&&ev.points[0].x; if(typeof x==='number') this.readout(x); }); }
+    });
+  }
+  readout(T){ const P=this.prepared; if(!P) return;
+    const tl = P.indexMode ? `step ${Math.round(T)}` : `t = ${fmt(T)}${P.unit?' '+P.unit:''}`;
+    P.timeP.forEach(p=>{ if(!p.read) return;
+      p.read.innerHTML = `<span class="t">${tl}</span>` + p.tr.map(t=>`<span><i style="background:${t.color}"></i>${t.name}: <span class="v">${fmt(interp(t.x,t.y,T))}</span></span>`).join(''); });
+    if(this.tlab) this.tlab.textContent = tl;
+  }
+  overlay(el){ let o=el.querySelector(':scope > .sb-ov');
+    if(!o){ o=document.createElement('div'); o.className='sb-ov'; el.appendChild(o); if(getComputedStyle(el).position==='static') el.style.position='relative'; }
+    return o; }
+  px(ax,v){ if(!ax) return NaN; return ax._offset + (ax.c2p ? ax.c2p(v) : ax.l2p(v)); }
+  dot(o,k,x,y,color,big){ let d=o.children[k]; if(!d){ d=document.createElement('span'); o.appendChild(d); }
+    d.className='sb-dot'+(big?' big':''); d.style.cssText=`left:${x}px;top:${y}px;background:${color}`; return d; }
+  render(force){
+    const P=this.ensure(); if(!P) return; const T=this.T;
+    for(const p of P.timeP){ const el=p.el, fl=el._fullLayout; if(!fl) continue; const xa=fl.xaxis, o=this.overlay(el);
+      let line=o.querySelector('.sb-line'); if(!line){ line=document.createElement('div'); line.className='sb-line'; o.prepend(line); }
+      const X=this.px(xa,T); line.style.cssText=`left:${X}px;top:${fl.yaxis._offset}px;height:${fl.yaxis._length}px`;
+      let k=1; p.tr.forEach(t=>{ const ya=fl[t.yaxis==='y'?'yaxis':'yaxis'+t.yaxis.slice(1)]; const v=interp(t.x,t.y,T), Y=this.px(ya,v);
+        if(isFinite(Y) && ya && Y>=ya._offset-2 && Y<=ya._offset+ya._length+2) this.dot(o,k++,X,Y,t.color,false); });
+      while(o.children.length>k) o.lastChild.remove();
+      if(!el.__sbAP){ el.__sbAP=true; el.on('plotly_afterplot',()=>{ if(this.prepared && this.T!==null && !this.playing) RAF(()=>this.render(true)); }); }
+    }
+    for(const p of P.pathP){ const el=p.el, xv=interp(p.tx,p.x,T), yv=interp(p.tx,p.y,T);
+      if(p.is3d){ const now=performance.now(); if(!force && now-this.last3d<66) continue; this.last3d=now;
+        const zv=interp(p.tx,p.z,T); let k=el.data.findIndex(d=>d.name==='__sb');
+        if(k<0){ Plotly.addTraces(el,{type:'scatter3d',x:[xv],y:[yv],z:[zv],name:'__sb',mode:'markers',showlegend:false,hoverinfo:'skip',marker:{size:7,color:'#f0b429',line:{color:'#0a1220',width:2}}}); }
+        else Plotly.restyle(el,{x:[[xv]],y:[[yv]],z:[[zv]]},[k]);
+        P.refs.set(el,el.data); continue; }
+      const fl=el._fullLayout; if(!fl) continue; const d=el._fullData&&el._fullData[p.i]; const xa=fl[d&&d.xaxis&&d.xaxis!=='x'?'xaxis'+d.xaxis.slice(1):'xaxis'], ya=fl[d&&d.yaxis&&d.yaxis!=='y'?'yaxis'+d.yaxis.slice(1):'yaxis'];
+      const o=this.overlay(el); this.dot(o,0,this.px(xa,xv),this.px(ya,yv),'#f0b429',true); while(o.children.length>1) o.lastChild.remove();
+      if(!el.__sbAP){ el.__sbAP=true; el.on('plotly_afterplot',()=>{ if(this.prepared && this.T!==null && !this.playing) RAF(()=>this.render(true)); }); }
+    }
+    this.readout(T);
+    if(this.scrub) this.scrub.value=Math.round(1000*(T-P.t0)/((P.t1-P.t0)||1));
+    const A=window.SB_ANIM[this.sys]; if(A) this.drawAnim(A,T);
+    this.setBtn();
+  }
+  value(plotId, re){ const el=$(plotId); if(!el||!el.data) return NaN; const T=this.T;
+    const d=el.data.find(d=>d.name!=='__sb' && d.x && d.x.length>1 && (re instanceof RegExp ? re.test(d.name||'') : d.name===re)); return d?interp(d.x,d.y,T):NaN; }
+  drawAnim(A,T){ let cv=this.animCv;
+    if(!cv){ const col=this.layout && this.layout.children[1]; if(!col) return; cv=document.createElement('canvas'); cv.className='sb-anim'; cv.height=A.h||200; col.insertBefore(cv,col.firstChild); this.animCv=cv; }
+    const w=cv.clientWidth||cv.parentElement.clientWidth; if(cv.width!==w) cv.width=w;
+    const ctx=cv.getContext('2d'); ctx.clearRect(0,0,cv.width,cv.height); ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,cv.width,cv.height);
+    try{ A.draw(ctx,cv.width,cv.height,T,(id,re)=>this.value(id,re),this.prepared); }catch(e){ console.warn('anim',this.sys,e); } }
+  loop(){ if(!this.playing) return; const now=performance.now(), dt=(now-this.wall)/1000; this.wall=now;
+    const P=this.ensure(); if(!P){ this.pause(); return; }
+    const span=P.t1-P.t0, dur=P.indexMode?10:Math.min(Math.max(span,5),12);  // seconds of wall time for the full run at ×1
+    this.T=Math.min(P.t1, this.T + dt*SPEEDS[this.speedIdx]*span/dur);
+    if(this.T>=P.t1){ this.playing=false; this.render(true); return; }
+    this.render(false); RAF(()=>this.loop()); }
+
+  /* ---------- public actions ---------- */
+  play(){
+    if(this.kind==='static') return;
+    window.__sbRate=SPEEDS[this.speedIdx];
+    if(this.kind==='native'){ const ss=SS[this.sys], tg=TG[this.sys];
+      if(ss){ if(this.dirty||!ss[2]()){ call(ss[1]); call(ss[0]); } window.__sbFrozen=false; }
+      else { if(this.dirty&&tg.rerun){ tg.rerun(); } if(!tg.on()) tg.toggle(); }
+      this.dirty=false; this.playing=true; this.setBtn(); return; }
+    let P=this.ensure();
+    if(!P || this.dirty || this.T===null || this.T>=P.t1-1e-12){ if(this.dirty||!P) { window.initSim && window.initSim(this.sys); } P=this.prepare(); if(!P) return; this.T=P.t0; this.dirty=false; }
+    this.playing=true; this.wall=performance.now(); this.render(true); RAF(()=>this.loop());
+  }
+  pause(){ if(this.kind==='native'){ const ss=SS[this.sys], tg=TG[this.sys]; if(ss) window.__sbFrozen=true; else if(tg.on()) tg.toggle(); }
+    this.playing=false; this.setBtn(); }
+  stop(){ this.playing=false; if(this.kind==='native'){ const ss=SS[this.sys], tg=TG[this.sys];
+      if(ss) call(ss[1]); else if(tg.on()) tg.toggle(); window.__sbFrozen=false; } this.setBtn(); }
+  reset(){ this.stop();
+    this.defaults.forEach(([e,v])=>{ if(e.type==='checkbox'||e.type==='radio') e.checked=v; else e.value=v;
+      e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); });
+    if(RESET[this.sys]) call(RESET[this.sys]);
+    window.initSim && window.initSim(this.sys);
+    this.dirty=false; this.T=null; this.prepared=null;
+    if(this.kind==='cursor') setTimeout(()=>this.show(),60); this.setBtn(); }
+  show(){ // section became visible: put the cursor at t0 and fill in the readouts
+    window.__sbRate=SPEEDS[this.speedIdx];
+    if(this.kind==='cursor'){ const P=this.prepare(); if(P){ if(this.T===null||this.T>P.t1) this.T=P.t0; this.render(true); } }
+    else if(this.kind==='native'){ this.prepareHoverOnly(); }
+    this.setBtn(); }
+  prepareHoverOnly(){
+    this.plots().filter(isTimeAxis).forEach(el=>{ let r=el.nextElementSibling;
+      if(!r||!r.classList.contains('sb-read')){ r=document.createElement('div'); r.className='sb-read'; el.after(r); r.innerHTML='<span class="sb-hint">Hover over the plot to read values.</span>'; }
+      if(!el.__sbHover){ el.__sbHover=true; el.on('plotly_hover',ev=>{ const x=ev.points&&ev.points[0]&&ev.points[0].x; if(typeof x!=='number') return;
+        const tr=[]; el.data.forEach((d,i)=>{ if(usable(el,i)&&monotone(d.x)) tr.push(`<span><i style="background:${colorOf(el,i)}"></i>${d.name||''}: <span class="v">${fmt(interp(d.x,d.y,x))}</span></span>`); });
+        const u=unitOf(el); r.innerHTML=`<span class="t">t = ${fmt(x)}${u?' '+u:''}</span>`+tr.join(''); }); }
+    }); }
+}
+
+const SIMS={};
+setInterval(()=>{ const sys=typeof currentSys!=='undefined'?currentSys:null; const s=sys&&SIMS[sys]; if(!s||s.kind!=='native') return;
+  const tg=TG[sys], ss=SS[sys]; const on = tg ? !!tg.on() : !!(ss[2]() && !window.__sbFrozen);
+  if(on!==s.playing){ s.playing=on; s.setBtn(); } },400);
+window.SB = {
+  sims:SIMS,
+  leaveAll(){ Object.values(SIMS).forEach(s=>{ if(s.playing||s.kind==='native') s.stop(); else s.playing=false; s.setBtn(); }); window.__sbFrozen=false; },
+};
+function init(){
+  document.querySelectorAll('.sec-content[id$="-sim"]').forEach(sec=>{ const m=sec.id.match(/^s(\d+)-sim$/); if(m && !SIMS[m[1]]) SIMS[m[1]]=new Sim(m[1],sec); });
+  const orig=window.initSim;
+  if(orig && !orig.__sb){ const w=function(sys){ const r=orig.apply(this,arguments); const s=SIMS[sys]; if(s) setTimeout(()=>{ if(!s.playing) s.show(); },80); return r; };
+    w.__sb=true; window.initSim=w; }
+  const prevPause=window.pauseAllSims; window.pauseAllSims=function(){ try{ prevPause&&prevPause(); }catch(e){} window.SB.leaveAll(); };
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+})();
+</script>
+
+<script>
+/* ======================= presets for simulations that had none ======================= */
+(function(){
+const PRESETS = {"1": [{"label": "Skydiver-like (v_T≈55 m/s)", "set": {"s1-m": 5, "s1-b": 0.91, "s1-v0": 0, "s1-h": 0.1, "s1-g": 9.81}, "chk": {}}, {"label": "Raindrop-like (v_T≈9 m/s)", "set": {"s1-m": 1, "s1-b": 1.11, "s1-v0": 0, "s1-h": 0.1, "s1-g": 9.81}, "chk": {}}, {"label": "On the Moon (g = 1.62)", "set": {"s1-m": 1, "s1-b": 0.21, "s1-v0": 0, "s1-h": 0.1, "s1-g": 1.62}, "chk": {}}, {"label": "On Jupiter (g = 24.79)", "set": {"s1-m": 1, "s1-b": 0.51, "s1-v0": 0, "s1-h": 0.1, "s1-g": 24.79}, "chk": {}}, {"label": "Euler unstable (bh/m>2)", "set": {"s1-m": 1, "s1-b": 2.51, "s1-v0": 0, "s1-h": 1.0, "s1-g": 9.81}, "chk": {}}], "2": [{"label": "Undamped", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 0, "s2-x0": 1, "s2-F0": 0}, "chk": {}}, {"label": "Underdamped", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 0.5, "s2-x0": 1, "s2-F0": 0}, "chk": {}}, {"label": "Critically damped", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 4, "s2-x0": 1, "s2-F0": 0}, "chk": {}}, {"label": "Overdamped", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 8, "s2-x0": 1, "s2-F0": 0}, "chk": {}}, {"label": "Resonance (ω = ω₀)", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 0.2, "s2-x0": 0, "s2-F0": 1, "s2-om": 2}, "chk": {}}, {"label": "Beats (ω ≈ ω₀)", "set": {"s2-m": 1, "s2-k": 4, "s2-b": 0, "s2-x0": 0, "s2-F0": 1, "s2-om": 1.8}, "chk": {}}], "3": [{"label": "Small swing (10°)", "set": {"s3-L": 1, "s3-th0": 10, "s3-om0": 0, "s3-g": 9.81}, "chk": {}}, {"label": "Large swing (90°)", "set": {"s3-L": 1, "s3-th0": 90, "s3-om0": 0, "s3-g": 9.81}, "chk": {}}, {"label": "Almost upside down (170°)", "set": {"s3-L": 1, "s3-th0": 170, "s3-om0": 0, "s3-g": 9.81}, "chk": {}}, {"label": "Seconds pendulum (T≈2 s)", "set": {"s3-L": 1, "s3-th0": 5, "s3-om0": 0, "s3-g": 9.81}, "chk": {}}, {"label": "Over the top (rotating)", "set": {"s3-L": 1, "s3-th0": 1, "s3-om0": 3, "s3-g": 1.5}, "chk": {}}], "7": [{"label": "Fast (τ = 0.1 s)", "set": {"s7-R": 1, "s7-C": 100, "s7-Vs": 5, "s7-Vc0": 0}, "chk": {}}, {"label": "Default (τ = 1 s)", "set": {"s7-R": 1, "s7-C": 1000, "s7-Vs": 5, "s7-Vc0": 0}, "chk": {}}, {"label": "Slow (τ = 5 s)", "set": {"s7-R": 10, "s7-C": 500, "s7-Vs": 5, "s7-Vc0": 0}, "chk": {}}, {"label": "Discharging (V_C0 > V_s)", "set": {"s7-R": 1, "s7-C": 1000, "s7-Vs": 1, "s7-Vc0": 12}, "chk": {}}, {"label": "Pre-charged", "set": {"s7-R": 2, "s7-C": 1000, "s7-Vs": 10, "s7-Vc0": 5}, "chk": {}}], "4": [{"label": "Lightly damped (high Q)", "set": {"s4-L": 1, "s4-R": 0.11, "s4-C": 1, "s4-V0": 1}, "chk": {}}, {"label": "Underdamped", "set": {"s4-L": 1, "s4-R": 0.51, "s4-C": 1, "s4-V0": 1}, "chk": {}}, {"label": "Critically damped (R = 2√(L/C))", "set": {"s4-L": 1, "s4-R": 2.01, "s4-C": 1, "s4-V0": 1}, "chk": {}}, {"label": "Overdamped", "set": {"s4-L": 1, "s4-R": 6.01, "s4-C": 1, "s4-V0": 1}, "chk": {}}, {"label": "High frequency (ω₀ = 10)", "set": {"s4-L": 0.1, "s4-R": 0.21, "s4-C": 0.1, "s4-V0": 1}, "chk": {}}], "6": [{"label": "Single isotope", "set": {"s6-N0": 1, "s6-lm": 0.5}, "chk": {"s6-chain": false}}, {"label": "Transient equilibrium (λ_B > λ_A)", "set": {"s6-N0": 1, "s6-lm": 0.5, "s6-lb": 1.51}, "chk": {"s6-chain": true}}, {"label": "Secular equilibrium (λ_B ≫ λ_A)", "set": {"s6-N0": 1, "s6-lm": 0.05, "s6-lb": 2.01}, "chk": {"s6-chain": true}}, {"label": "No equilibrium (λ_B < λ_A)", "set": {"s6-N0": 1, "s6-lm": 2, "s6-lb": 0.21}, "chk": {"s6-chain": true}}], "8": [{"label": "Hot coffee", "set": {"s8-T0": 90, "s8-Te": 20, "s8-k": 0.04}, "chk": {}}, {"label": "Iced drink warming up", "set": {"s8-T0": 2, "s8-Te": 30, "s8-k": 0.05}, "chk": {}}, {"label": "Hot metal in cold water", "set": {"s8-T0": 200, "s8-Te": 15, "s8-k": 0.8}, "chk": {}}, {"label": "Body cooling (forensics)", "set": {"s8-T0": 37, "s8-Te": 18, "s8-k": 0.005}, "chk": {}}], "25": [{"label": "Saturn V first-stage-like", "set": {"s25-m0": 100000, "s25-fp": 0.75, "s25-ve": 2600, "s25-tb": 160, "s25-g": 9.81}, "chk": {}}, {"label": "Falcon 9 first-stage-like", "set": {"s25-m0": 100000, "s25-fp": 0.93, "s25-ve": 3000, "s25-tb": 160, "s25-g": 9.81}, "chk": {}}, {"label": "Hydrogen upper stage (high v_e)", "set": {"s25-m0": 20000, "s25-fp": 0.88, "s25-ve": 4400, "s25-tb": 300, "s25-g": 9.81}, "chk": {}}, {"label": "Launch from the Moon", "set": {"s25-m0": 5000, "s25-fp": 0.5, "s25-ve": 3000, "s25-tb": 300, "s25-g": 1.62}, "chk": {}}, {"label": "No gravity (ideal rocket eq.)", "set": {"s25-g": 0}, "chk": {}}], "12": [{"label": "Bathtub", "set": {"s12-A": 0.8, "s12-a": 0.002, "s12-h0": 0.4, "s12-cd": 0.61}, "chk": {}}, {"label": "Water tower", "set": {"s12-A": 5, "s12-a": 0.05, "s12-h0": 10, "s12-cd": 0.61}, "chk": {}}, {"label": "Sharp-edged hole (C_d = 0.61)", "set": {"s12-cd": 0.61}, "chk": {}}, {"label": "Rounded nozzle (C_d = 0.98)", "set": {"s12-cd": 0.98}, "chk": {}}, {"label": "Euler step too large", "set": {"s12-hs": 5}, "chk": {}}], "13": [{"label": "Red-hot iron (≈1000 K)", "set": {"s13-T0": 1000, "s13-Tenv": 300}, "chk": {}}, {"label": "Lamp filament (≈2800 K)", "set": {"s13-T0": 2800, "s13-Tenv": 300}, "chk": {}}, {"label": "Sun-hot surface (≈5800 K)", "set": {"s13-T0": 5800, "s13-Tenv": 300}, "chk": {}}, {"label": "Cooling in deep space", "set": {"s13-T0": 3000, "s13-Tenv": 50}, "chk": {}}, {"label": "Step too large", "set": {"s13-hs": 500}, "chk": {}}], "11": [{"label": "Silicon (ε_r = 11.7)", "set": {"s11-rho": 10, "s11-er": 11.7, "s11-V0": 0, "s11-VL": 1}, "chk": {}}, {"label": "No charge (Laplace)", "set": {"s11-rho": 0, "s11-er": 1, "s11-V0": 0, "s11-VL": 1}, "chk": {}}, {"label": "Water (ε_r = 80)", "set": {"s11-rho": 10, "s11-er": 80, "s11-V0": 0, "s11-VL": 1}, "chk": {}}, {"label": "Negative charge", "set": {"s11-rho": -20, "s11-er": 11.7, "s11-V0": 0, "s11-VL": 1}, "chk": {}}, {"label": "Both ends grounded", "set": {"s11-rho": 10, "s11-er": 11.7, "s11-V0": 0, "s11-VL": 0}, "chk": {}}], "26": [{"label": "Guitar low-E-like", "set": {"s26-T": 72, "s26-mu": 5.5, "s26-L": 0.6, "s26-pp": 0.2}, "chk": {}}, {"label": "Pluck at the middle (odd harmonics)", "set": {"s26-pp": 0.5}, "chk": {}}, {"label": "Pluck near the end (bright)", "set": {"s26-pp": 0.05}, "chk": {}}, {"label": "Heavy, slack string", "set": {"s26-T": 10, "s26-mu": 15, "s26-L": 1}, "chk": {}}], "27": [{"label": "Copper (α ≈ 11×10⁻⁵ m²/s)", "set": {"s27-alpha": 11}, "chk": {}}, {"label": "Aluminium (α ≈ 9.7×10⁻⁵)", "set": {"s27-alpha": 9.5}, "chk": {}}, {"label": "Steel (α ≈ 1×10⁻⁵)", "set": {"s27-alpha": 1}, "chk": {}}, {"label": "Hot spot in the middle", "set": {"s27-pp": 0.5}, "chk": {}}, {"label": "Hot spot near the end", "set": {"s27-pp": 0.1}, "chk": {}}], "28": [{"label": "Packet at rest (k₀ = 0)", "set": {"s28-k0": 0, "s28-x0": 0.3}, "chk": {}}, {"label": "Fast packet", "set": {"s28-k0": 15}, "chk": {}}, {"label": "Narrow packet (spreads fast)", "set": {"s28-sigma": 0.2}, "chk": {}}, {"label": "Wide packet", "set": {"s28-sigma": 1.5}, "chk": {}}, {"label": "Strong trap (ω = 3)", "set": {"s28-omega": 3}, "chk": {}}]};
+function apply(sys, p){
+  const S = window.SB && SB.sims[sys]; if (S) S.stop();
+  Object.entries(p.chk||{}).forEach(([id,v])=>{ const e=document.getElementById(id); if(!e) return; e.checked=v; e.dispatchEvent(new Event('change',{bubbles:true})); e.dispatchEvent(new Event('input',{bubbles:true})); });
+  Object.entries(p.set).forEach(([id,v])=>{ const e=document.getElementById(id); if(!e) return; e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); });
+  if (window.initSim) initSim(sys);
+  if (S) { S.dirty=false; S.T=null; S.prepared=null; }
+}
+function build(){
+  Object.entries(PRESETS).forEach(([sys,list])=>{
+    const panel=document.querySelector('#s'+sys+'-sim .ctrl-panel'); if(!panel) return;
+    const box=document.createElement('div'); box.className='sb-presets';
+    box.innerHTML='<div class="sb-pre-h">Presets</div>';
+    list.forEach(p=>{ const b=document.createElement('button'); b.className='btn btn-sec'; b.textContent=p.label; b.onclick=()=>apply(sys,p); box.appendChild(b); });
+    const h=panel.querySelector('h3'); h ? h.after(box) : panel.prepend(box);
+  });
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',build); else build();
+})();
+</script>
 </body>
 </html> 

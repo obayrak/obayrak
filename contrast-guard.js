@@ -124,31 +124,45 @@
     a=document.querySelectorAll('[data-cgb]');
     for(i=0;i<a.length;i++){var v=a[i].getAttribute('data-cgb'); a[i].style.removeProperty('background-color'); if(v) a[i].style.setProperty('background-color',v); a[i].removeAttribute('data-cgb');}
   }
+  /* walk only what is rendered: hidden subtrees (other tabs) and the inner nodes of
+     MathJax formulas are skipped, which keeps large pages fast */
+  function visible(el){ var s=getComputedStyle(el); return s.display!=='none' && s.visibility!=='hidden'; }
+  function walk(root,inv,texts){
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+      if(n.nodeType===3) return NodeFilter.FILTER_ACCEPT;
+      if(n.matches(SKIP)) return NodeFilter.FILTER_REJECT;
+      var p=n.parentElement; if(p&&p.tagName==='MJX-CONTAINER') return NodeFilter.FILTER_REJECT;
+      return visible(n)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT;
+    }});
+    while(w.nextNode()){ var n=w.currentNode;
+      if(n.nodeType===1){ soften(n,inv); continue; }
+      var p=n.parentElement; if(p&&n.textContent.trim().length>0&&p.tagName!=='TEXTAREA') texts.add(p);
+    }
+  }
   function run(){
     var inv=document.documentElement.classList.contains('st-inv');
     reset();
     soften(document.documentElement,inv);
-    var all=document.body.getElementsByTagName('*'), i;
     soften(document.body,inv);
-    for(i=0;i<all.length;i++){ var el=all[i]; if(el.closest(SKIP)) continue; soften(el,inv); }
-    var seen=new Set(), w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    while(w.nextNode()){
-      var n=w.currentNode, p=n.parentElement;
-      if(!p||seen.has(p)||n.textContent.trim().length<1) continue;
-      if(p.closest(SKIP+',textarea')) continue;
-      seen.add(p); fix(p,inv);
-    }
+    var texts=new Set(); walk(document.body,inv,texts);
+    texts.forEach(function(p){ fix(p,inv); });
+    /* text directly inside a formula container: colour it via the container */
+    var mj=document.body.getElementsByTagName('mjx-container');
+    for(var i=0;i<mj.length;i++){ var c=mj[i]; if(c.offsetParent!==null&&!texts.has(c)) fix(c,inv); }
   }
   var timer=null, mo=null, OPTS={subtree:true,childList:true,attributes:true,attributeFilter:['class','data-theme']};
   /* measure final colours, not values half-way through a CSS transition */
   var NOTR=document.createElement('style'); NOTR.textContent='*,*::before,*::after{transition:none!important}';
   function guarded(){
     if(mo) mo.disconnect();
+    var t0=performance.now();
     try{ (document.head||document.documentElement).appendChild(NOTR); void document.documentElement.offsetHeight; run(); }catch(e){}
-    finally{ if(NOTR.parentNode) NOTR.parentNode.removeChild(NOTR); if(mo){ mo.takeRecords(); mo.observe(document.documentElement,OPTS); } }
+    finally{ cost=performance.now()-t0; if(NOTR.parentNode) NOTR.parentNode.removeChild(NOTR); if(mo){ mo.takeRecords(); mo.observe(document.documentElement,OPTS); } }
   }
   /* throttle (not debounce): pages with live readouts change every frame, so a debounce would never fire */
-  function later(){ if(timer) return; timer=setTimeout(function(){ timer=null; guarded(); },250); }
+  /* never take more than ~20% of the main thread: wait at least 4x the last run's cost */
+  var cost=0;
+  function later(){ if(timer) return; timer=setTimeout(function(){ timer=null; guarded(); },Math.max(250,4*cost)); }
   function relevant(ms){
     for(var i=0;i<ms.length;i++){ var m=ms[i];
       if(m.type==='attributes') return true;

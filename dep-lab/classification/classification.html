@@ -202,6 +202,9 @@ button{font-size:14.5px}
 .bcnote b{color:var(--text);font-weight:700}
 .bcnote{flex-basis:100%;font-size:14.5px;line-height:1.65;color:var(--text)}
 .bcnote .warn{color:#fbbf24}
+
+.bcjump{padding:6px 12px;border-radius:6px;border:1px solid rgba(56,189,248,.5);background:rgba(56,189,248,.08);color:#38bdf8;font-family:'Space Grotesk',sans-serif;font-size:14px;cursor:pointer}
+.bcjump:hover{background:rgba(56,189,248,.16)}
 </style>
 <script src="../../theme.js"></script>
 </head>
@@ -6142,8 +6145,8 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
           <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:rgba(248,113,113,.15);color:#f87171;font-size:16.5px;font-weight:700;flex-shrink:0">2</span>
           <div>
-            <div style="font-size:17px;font-weight:700;color:var(--text)">Schrödinger Equation — Free Gaussian Wave Packet</div>
-            <div style="font-size:14.5px;color:var(--muted);margin-top:2px">Exact closed-form solution ($\hbar=m=1$) · unitary spreading, not dissipative decay</div>
+            <div style="font-size:17px;font-weight:700;color:var(--text)">Schrödinger Equation — Gaussian Wave Packet</div>
+            <div style="font-size:14.5px;color:var(--muted);margin-top:2px">Exact solution ($\hbar=m=1$): closed form in free space, eigenmode expansion between walls · unitary evolution, not dissipative decay</div>
           </div>
         </div>
 
@@ -6153,8 +6156,8 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
             <div class="eq-box" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center">$i\dfrac{\partial\psi}{\partial t}=-\dfrac{1}{2}\dfrac{\partial^2\psi}{\partial x^2}$</div>
           </div>
           <div style="background:var(--bg2);border-radius:8px;padding:13px">
-            <div style="font-size:12.5px;letter-spacing:1.5px;text-transform:uppercase;color:#f87171;margin-bottom:8px">Exact Spreading Width</div>
-            <div class="eq-box" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center">$\sigma(t)=\sigma_0\sqrt{1+\left(\dfrac{t}{2\sigma_0^2}\right)^{\!2}}$</div>
+            <div style="font-size:12.5px;letter-spacing:1.5px;text-transform:uppercase;color:#f87171;margin-bottom:8px"id="sch-eq2-h">Exact Spreading Width</div>
+            <div class="eq-box" id="sch-eq2" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center">$\sigma(t)=\sigma_0\sqrt{1+\left(\dfrac{t}{2\sigma_0^2}\right)^{\!2}}$</div>
           </div>
         </div>
 
@@ -6208,6 +6211,13 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
           <button id="sch-start" style="padding:8px 22px;border-radius:6px;border:1px solid #f87171;background:rgba(248,113,113,.12);color:#f87171;font-family:'Space Grotesk',sans-serif;font-size:15px;cursor:pointer;font-weight:600">▶ Evolve</button>
           <button id="sch-pause" disabled style="padding:8px 22px;border-radius:6px;border:1px solid var(--border2);background:transparent;color:var(--muted);font-family:'Space Grotesk',sans-serif;font-size:15px;cursor:pointer">⏸ Pause</button>
           <button id="sch-reset" style="padding:8px 22px;border-radius:6px;border:1px solid var(--border2);background:transparent;color:var(--muted);font-family:'Space Grotesk',sans-serif;font-size:15px;cursor:pointer">↺ Reset</button>
+        </div>
+        <div class="bcrow" style="margin:0 0 14px">
+          <span class="bcrow-h">Boundary conditions</span>
+          <label>Walls at $x=\pm5$ <select class="bcsel" id="sch-bc"><option value="free">None — free particle</option><option value="box">Infinite well — Dirichlet ψ = 0</option><option value="neu">Neumann — ψ′ = 0</option><option value="ring">Periodic — particle on a ring</option></select></label>
+          <button class="bcjump" id="sch-half">Jump to ½ T<sub>rev</sub></button>
+          <button class="bcjump" id="sch-full">Jump to T<sub>rev</sub></button>
+          <div class="bcnote" id="sch-bc-note"></div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
@@ -6575,7 +6585,80 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       };
     }
 
+    /* ---- boundary conditions: exact expansion in the eigenmodes of the walls ---- */
+    var SCHbasis={key:null}, SCHcache={key:null};
+    function SCHbc(){ return document.getElementById('sch-bc').value; }
+    function SCHrev(bc){ var L=SCH_XMAX-SCH_XMIN; return bc==='ring' ? L*L/Math.PI : 4*L*L/Math.PI; }
+    function SCHbuild(p,bc){
+      var key=bc+'|'+p.sigma0+'|'+p.k0; if(SCHbasis.key===key) return SCHbasis;
+      var L=SCH_XMAX-SCH_XMIN, M=2000, h=L/M, i, n, r0=new Float64Array(M+1), i0=new Float64Array(M+1), xs=new Float64Array(M+1);
+      for(i=0;i<=M;i++){ xs[i]=SCH_XMIN+i*h; var g=SCHpsiFree(xs[i],0,p.sigma0,p.k0,SCH_X0); r0[i]=g.re; i0[i]=g.im; }
+      var modes=[], NX=SCH_NX, sq=Math.sqrt(L);
+      function grid(fn){ var a=new Float64Array(NX+1); for(var j=0;j<=NX;j++) a[j]=fn(SCH_XMIN+j*L/NX); return a; }
+      if(bc==='ring'){
+        for(n=-150;n<=150;n++){ var k=2*Math.PI*n/L, cr=0, ci=0;
+          for(i=0;i<M;i++){ var ph=k*(xs[i]-SCH_XMIN), c=Math.cos(ph), s=Math.sin(ph); cr+=r0[i]*c+i0[i]*s; ci+=i0[i]*c-r0[i]*s; }
+          cr*=h/sq; ci*=h/sq;
+          if(cr*cr+ci*ci<1e-16) continue;
+          (function(k){ modes.push({k:k,E:k*k/2,cr:cr,ci:ci,fc:grid(function(x){return Math.cos(k*(x-SCH_XMIN))/sq;}),fs:grid(function(x){return Math.sin(k*(x-SCH_XMIN))/sq;})}); })(k);
+        }
+      } else {
+        for(n=(bc==='box'?1:0);n<=300;n++){ var kk=n*Math.PI/L, nm=(n===0?1/sq:Math.sqrt(2/L)), ar=0, ai=0;
+          for(i=0;i<=M;i++){ var w=(i===0||i===M)?0.5:1, ph2=kk*(xs[i]-SCH_XMIN), f=nm*(bc==='box'?Math.sin(ph2):Math.cos(ph2)); ar+=w*f*r0[i]; ai+=w*f*i0[i]; }
+          ar*=h; ai*=h;
+          if(ar*ar+ai*ai<1e-16) continue;
+          (function(kk,nm){ modes.push({k:kk,E:kk*kk/2,cr:ar,ci:ai,f:grid(function(x){var q=kk*(x-SCH_XMIN); return nm*(bc==='box'?Math.sin(q):Math.cos(q));})}); })(kk,nm);
+        }
+      }
+      var s2=0; modes.forEach(function(m){ s2+=m.cr*m.cr+m.ci*m.ci; });
+      var sc=1/Math.sqrt(s2); modes.forEach(function(m){ m.cr*=sc; m.ci*=sc; });   // the walls cut off a tiny tail: renormalise
+      SCHbasis={key:key, modes:modes, kept:s2}; return SCHbasis;
+    }
+    function SCHfield(t,p,bc){
+      var key=bc+'|'+p.sigma0+'|'+p.k0+'|'+t; if(SCHcache.key===key) return SCHcache.v;
+      var B=SCHbuild(p,bc), NX=SCH_NX, re=new Float64Array(NX+1), im=new Float64Array(NX+1);
+      B.modes.forEach(function(m){
+        var c=Math.cos(m.E*t), s=Math.sin(m.E*t), ar=m.cr*c+m.ci*s, ai=m.ci*c-m.cr*s, j;   // c_n e^{-iE_n t}
+        if(m.f){ for(j=0;j<=NX;j++){ re[j]+=ar*m.f[j]; im[j]+=ai*m.f[j]; } }
+        else { for(j=0;j<=NX;j++){ re[j]+=ar*m.fc[j]-ai*m.fs[j]; im[j]+=ar*m.fs[j]+ai*m.fc[j]; } }
+      });
+      SCHcache={key:key, v:{re:re,im:im}}; return SCHcache.v;
+    }
+    function SCHmoments(p){
+      var bc=SCHbc();
+      if(bc==='free'){ var tau=SCHt/(2*p.sigma0*p.sigma0); return {mean:SCH_X0+p.k0*SCHt, sigma:p.sigma0*Math.sqrt(1+tau*tau), norm:1}; }
+      var F=SCHfield(SCHt,p,bc), NX=SCH_NX, dx=(SCH_XMAX-SCH_XMIN)/NX, s0=0, s1=0, s2=0;
+      for(var j=0;j<=NX;j++){ var w=(j===0||j===NX)?0.5:1, x=SCH_XMIN+j*dx, pr=(F.re[j]*F.re[j]+F.im[j]*F.im[j])*w*dx; s0+=pr; s1+=pr*x; s2+=pr*x*x; }
+      var m=s1/s0; return {mean:m, sigma:Math.sqrt(Math.max(0,s2/s0-m*m)), norm:s0};
+    }
+    function SCHwalls(ctx,PL,PT,pw,ph){
+      var bc=SCHbc(); if(bc==='free') return;
+      ctx.save();
+      if(bc==='ring'){ ctx.setLineDash([5,4]); ctx.strokeStyle='rgba(167,139,250,0.8)'; ctx.lineWidth=2; }
+      else { ctx.strokeStyle=bc==='box'?'rgba(226,232,240,0.85)':'rgba(251,191,36,0.85)'; ctx.lineWidth=4; }
+      [PL,PL+pw].forEach(function(x){ ctx.beginPath(); ctx.moveTo(x,PT); ctx.lineTo(x,PT+ph); ctx.stroke(); });
+      ctx.restore();
+    }
+    function SCHbcNote(){
+      var bc=SCHbc(), L=SCH_XMAX-SCH_XMIN, T=SCHrev(bc), t, eq;
+      var nrm=' &nbsp;Norm $\\int|\\psi|^2dx$ = <b id="sch-norm">1.0000</b> (unitary).';
+      if(bc==='free'){ t='No walls: the exact Gaussian solution on the infinite line. The packet moves at the group velocity $k_0$ and spreads for ever.'; eq='$\\sigma(t)=\\sigma_0\\sqrt{1+\\left(\\dfrac{t}{2\\sigma_0^2}\\right)^{\\!2}}$'; }
+      else if(bc==='box'){ t='<b>Infinite square well</b>, Dirichlet $\\psi(\\pm5,t)=0$: only sine modes with $E_n=n^2\\pi^2/2L^2$ exist. The packet bounces off the walls and interferes with itself; because every $E_n$ is a whole multiple of $E_1$, it <b>rebuilds exactly</b> at $T_\\text{rev}=4L^2/\\pi='+T.toFixed(1)+'$ and appears mirrored at $T_\\text{rev}/2$.'; eq='$\\psi=\\sum_{n\\ge1}c_n\\,e^{-iE_nt}\\sin\\dfrac{n\\pi(x+5)}{L}$'; }
+      else if(bc==='neu'){ t='<b>Neumann walls</b> $\\partial_x\\psi(\\pm5,t)=0$: cosine modes, including the constant $n=0$ mode. The probability current $j=\\mathrm{Im}(\\psi^*\\psi_x)$ still vanishes at the walls, so nothing leaks out, but the walls are antinodes, not nodes. Revival at $T_\\text{rev}='+T.toFixed(1)+'$.'; eq='$\\psi=\\sum_{n\\ge0}c_n\\,e^{-iE_nt}\\cos\\dfrac{n\\pi(x+5)}{L}$'; }
+      else { t='<b>Periodic</b> $\\psi(-5)=\\psi(5)$, $\\psi_x(-5)=\\psi_x(5)$: a particle on a ring. Momentum is quantised, $k_n=2\\pi n/L$; the packet leaves one side and re-enters at the other, and revives at $T_\\text{rev}=L^2/\\pi='+T.toFixed(1)+'$ (shifted by half the ring at $T_\\text{rev}/2$).'; eq='$\\psi=\\dfrac{1}{\\sqrt L}\\sum_{n\\in\\mathbb Z}c_n\\,e^{-iE_nt}\\,e^{ik_n(x+5)}$'; }
+      document.getElementById('sch-eq2-h').textContent = bc==='free' ? 'Exact Spreading Width' : 'Exact Eigenmode Expansion';
+      var e2=document.getElementById('sch-eq2'); e2.innerHTML=eq;
+      var el=document.getElementById('sch-bc-note'); el.innerHTML=t+nrm;
+      ['sch-half','sch-full'].forEach(function(id){ document.getElementById(id).style.display = bc==='free'?'none':''; });
+      if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise([el,e2]).then(function(){ window.fitMath&&fitMath(e2); }).catch(function(){});
+    }
     function SCHpsi(x, t, sigma0, k0, x0){
+      var bc=SCHbc();
+      if(bc==='free') return SCHpsiFree(x,t,sigma0,k0,x0);
+      var j=Math.round((x-SCH_XMIN)/(SCH_XMAX-SCH_XMIN)*SCH_NX), F=SCHfield(t,{sigma0:sigma0,k0:k0},bc), re=F.re[j], im=F.im[j], pr=re*re+im*im;
+      return {re:re, im:im, prob:pr, amp:Math.sqrt(pr)};
+    }
+    function SCHpsiFree(x, t, sigma0, k0, x0){
       var tau = t/(2*sigma0*sigma0);
       var dx = x - x0 - k0*t;
       var denom = 1+tau*tau;
@@ -6608,7 +6691,7 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1;
       ctx.beginPath();ctx.moveTo(PL,PT+ph/2);ctx.lineTo(W-PR,PT+ph/2);ctx.stroke();
 
-      function mx(x){return PL+((x-SCH_XMIN)/(SCH_XMAX-SCH_XMIN))*pw;}
+      function mx(x){return PL+((x-SCH_XMIN)/(SCH_XMAX-SCH_XMIN))*pw;} SCHwalls(ctx,PL,PT,pw,ph);
       var maxAmp=0.001, vals=[], i, x, v;
       for(i=0;i<=SCH_NX;i++){
         x=SCH_XMIN+(i/SCH_NX)*(SCH_XMAX-SCH_XMIN);
@@ -6649,7 +6732,7 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=1.5;
       ctx.beginPath();ctx.moveTo(PL,PT);ctx.lineTo(PL,H-PB);ctx.lineTo(W-PR,H-PB);ctx.stroke();
 
-      function mx(x){return PL+((x-SCH_XMIN)/(SCH_XMAX-SCH_XMIN))*pw;}
+      function mx(x){return PL+((x-SCH_XMIN)/(SCH_XMAX-SCH_XMIN))*pw;} SCHwalls(ctx,PL,PT,pw,ph);
       var i, x, prob, maxProb=0.001, vals=[];
       for(i=0;i<=SCH_NX;i++){
         x=SCH_XMIN+(i/SCH_NX)*(SCH_XMAX-SCH_XMIN);
@@ -6668,7 +6751,7 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       ctx.fillStyle=gc; ctx.fill();
       ctx.strokeStyle='#f87171'; ctx.lineWidth=2.3; ctx.stroke();
 
-      var xmean=SCH_X0+p.k0*SCHt;
+      var xmean=SCHmoments(p).mean;
       if(xmean>SCH_XMIN && xmean<SCH_XMAX){
         ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=1.3; ctx.setLineDash([4,4]);
         ctx.beginPath(); ctx.moveTo(mx(xmean),PT); ctx.lineTo(mx(xmean),H-PB); ctx.stroke();
@@ -6679,10 +6762,10 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
     }
 
     function SCHupdateCounters(p){
-      var tau=SCHt/(2*p.sigma0*p.sigma0);
-      var sigma_t=p.sigma0*Math.sqrt(1+tau*tau);
+      var mo=SCHmoments(p), sigma_t=mo.sigma;
       document.getElementById('sch-t').textContent=SCHt.toFixed(2);
-      document.getElementById('sch-xmean').textContent=(SCH_X0+p.k0*SCHt).toFixed(2);
+      document.getElementById('sch-xmean').textContent=mo.mean.toFixed(2);
+      var nEl=document.getElementById('sch-norm'); if(nEl) nEl.textContent=mo.norm.toFixed(4);
       document.getElementById('sch-sigma').textContent=sigma_t.toFixed(3);
       document.getElementById('sch-ratio').textContent=(sigma_t/p.sigma0).toFixed(2);
     }
@@ -6692,7 +6775,7 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       var p=SCHparams();
       SCHt += 0.012*p.spd;
       SCHdrawWave(p); SCHdrawProb(p); SCHupdateCounters(p);
-      if(SCHt < SCHtMax){
+      if(SCHt < (SCHbc()==="free" ? SCHtMax : 1e9)){
         SCHanimId=requestAnimationFrame(SCHloop);
       } else {
         SCHrunning=false;
@@ -6704,7 +6787,7 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
 
     function SCHStart(){
       if(SCHrunning) return;
-      if(SCHt>=SCHtMax) SCHt=0;
+      if(SCHbc()==="free" && SCHt>=SCHtMax) SCHt=0;
       SCHrunning=true;
       document.getElementById('sch-start').textContent='▶ Evolving…';
       document.getElementById('sch-start').disabled=true;
@@ -6740,7 +6823,17 @@ document.querySelectorAll('.nav-btn').forEach(function(btn){
       });
     });
 
-    setTimeout(function(){ SCHReset(); }, 380);
+    document.getElementById('sch-bc').addEventListener('change', function(){ SCHbcNote(); SCHReset(); });
+    function SCHjump(f){ if(SCHrunning) SCHPause(); SCHt=f*SCHrev(SCHbc()); var p=SCHparams(); if(SCHsetupCanvas()){ SCHdrawWave(p); SCHdrawProb(p); } SCHupdateCounters(p); document.getElementById('sch-start').textContent='▶ Resume'; }
+    document.getElementById('sch-half').addEventListener('click', function(){ SCHjump(0.5); });
+    document.getElementById('sch-full').addEventListener('click', function(){ SCHjump(1); });
+    window.__schTest=function(bc,t){ document.getElementById('sch-bc').value=bc; SCHt=t; var p=SCHparams(), mo=SCHmoments(p), F=SCHfield(t,p,bc), F0=SCHfield(0,p,bc), d=0, dm=0;
+      for(var j=0;j<=SCH_NX;j++){ var x=SCH_XMIN+j*(SCH_XMAX-SCH_XMIN)/SCH_NX, g=SCHpsiFree(x,0,p.sigma0,p.k0,SCH_X0), jm=SCH_NX-j;
+        d=Math.max(d, Math.abs(Math.hypot(F.re[j],F.im[j])-Math.hypot(F0.re[j],F0.im[j])));
+        dm=Math.max(dm, Math.abs(Math.hypot(F.re[j],F.im[j])-Math.hypot(F0.re[jm],F0.im[jm]))); }
+      var g0=0; for(var j2=0;j2<=SCH_NX;j2++){ var x2=SCH_XMIN+j2*(SCH_XMAX-SCH_XMIN)/SCH_NX, gg=SCHpsiFree(x2,0,p.sigma0,p.k0,SCH_X0); g0=Math.max(g0,Math.abs(gg.amp-Math.hypot(F0.re[j2],F0.im[j2]))); }
+      return {norm:mo.norm, mean:mo.mean, sigma:mo.sigma, diffFromStart:d, diffFromMirror:dm, startVsGaussian:g0, kept:SCHbuild(p,bc).kept, modes:SCHbuild(p,bc).modes.length}; };
+    setTimeout(function(){ SCHbcNote(); SCHReset(); }, 380);
 
     /* ================================================================
        SIM 3 — FOKKER–PLANCK (Ornstein–Uhlenbeck Langevin ensemble)
