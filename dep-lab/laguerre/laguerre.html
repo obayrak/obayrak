@@ -603,6 +603,7 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
       dayBtn.classList.remove('active');
     }
     try{ localStorage.setItem('laguerre-theme', mode); }catch(e){}
+    if(window.__lagRedraw) setTimeout(window.__lagRedraw, 30);
   }
   var saved = 'dark';
   try{ saved = localStorage.getItem('laguerre-theme') || 'dark'; }catch(e){}
@@ -643,7 +644,7 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
     <i class="term">irregular singular point</i> at x = &infin;. Physically, this single equation
     shows up whenever a radial Schr&ouml;dinger-type problem is reduced by stripping off the
     correct asymptotic behaviour at both ends &mdash; most famously, it is exactly what's left
-    of the hydrogen atom's radial equation once you factor out <code>e<sup>-r</sup></code> and
+    of the hydrogen atom's radial equation once you factor out <code>e<sup>-r/na<sub>0</sub></sup></code> and
     <code>r<sup>l</sup></code> (Tab 4).</p>
 
   <h3 class="sub-head">Frobenius Series &amp; the Termination Trick</h3>
@@ -666,8 +667,9 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
 
   <div class="info-box caveat">
     <div class="icon">&#9888;</div>
-    <div>The second, linearly independent solution to Laguerre's equation (built from the s
-      &ne; 0 root or via reduction of order) diverges logarithmically at x = 0 and is called the
+    <div>The indicial equation at x = 0 is s(s + &alpha;) = 0, with roots s = 0 and s = &minus;&alpha;.
+      The second, linearly independent solution therefore behaves like x<sup>&minus;&alpha;</sup> near the origin
+      (like ln x when &alpha; = 0, where the two roots coincide and reduction of order produces a logarithm); it is called a
       <i class="term">Laguerre function of the second kind</i>. It is mathematically valid but
       almost never physical, since it isn't square-integrable against the natural weight
       e<sup>&minus;x</sup>. This page, like its Bessel and Legendre companions, only tracks the
@@ -712,6 +714,8 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
     <div class="control toggle-row">
       <button class="toggle-btn active" data-mode="single" id="s1_mode_single">This n only</button>
       <button class="toggle-btn" data-mode="family" id="s1_mode_family">Show n = 0&hellip;n family</button>
+      <button class="toggle-btn" id="s1_asym" title="Overlay the large-n (Fejér) approximation">Fej&eacute;r asymptotic</button>
+      <button class="toggle-btn" id="s1_wt" title="Plot e^(−x/2) x^(α/2) L(x), the form that appears in physics, so the oscillations are visible">Weighted e<sup>&minus;x/2</sup>x<sup>&alpha;/2</sup>L</button>
     </div>
   </div>
   <div class="panel tight">
@@ -769,9 +773,10 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
 
   <h3 class="sub-head">Interactive: Verify the Recurrence</h3>
   <p class="body-text">Pick n and &alpha;, and a point x. The widget evaluates
-    $L_{n+1}^{(\alpha)}(x)$ two independent ways &mdash; directly via the stable recurrence, and by
+    $L_{n+1}^{(\alpha)}(x)$ two independent ways &mdash; from the explicit coefficient sum of Tab 1 (Horner's rule), and by
     solving the three-term relation above for $L_{n+1}$ from $L_n$ and $L_{n-1}$ &mdash; and shows
-    they agree to machine precision.</p>
+    they agree to rounding error. The second row checks the derivative identity against a numerical derivative and the
+    order-shift relation against $L_n^{(\alpha)}$ itself.</p>
   <div class="controls">
     <div class="control">
       <label>n <span class="val" id="p1_n_val">4</span></label>
@@ -833,12 +838,22 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
   </div>
 
   <h3 class="sub-head">Asymptotic Behaviour</h3>
-  <p class="body-text">For fixed x and n &rarr; &infin;, the Plancherel&ndash;Rotach asymptotics show
-    $L_n^{(\alpha)}(x)$ oscillates with a slowly varying envelope that grows like $n^{\alpha/2-1/4}$,
-    with the oscillation frequency increasing near $x=0$ and the polynomial decaying smoothly for
-    $x$ beyond roughly $4n$. This is the same qualitative story as Bessel functions at large
-    order: a polynomial of degree n has exactly n real, positive, simple roots, all packed inside
-    $(0, \approx 4n{+}2\alpha)$, increasingly dense near the origin.</p>
+  <p class="body-text">For fixed x &gt; 0 and n &rarr; &infin;, Fej&eacute;r's (Perron's) formula gives the
+    oscillatory behaviour explicitly:</p>
+  <div class="eq-box">
+    <div class="eq-label">Large-n asymptotics (fixed x)</div>
+    $$ L_n^{(\alpha)}(x) \approx \frac{e^{x/2}}{\sqrt{\pi}}\,\frac{n^{\alpha/2-1/4}}{x^{\alpha/2+1/4}}\,
+       \cos\!\Big(2\sqrt{nx} - \frac{\alpha\pi}{2} - \frac{\pi}{4}\Big) $$
+  </div>
+  <p class="body-text">The polynomial oscillates with an envelope growing like $n^{\alpha/2-1/4}e^{x/2}$, and
+    its local wavelength $\pi\sqrt{x/n}$ shrinks towards the origin, so the zeros crowd near $x=0$.
+    The formula holds in the oscillatory region $0 &lt; x \ll \nu$, where $\nu = 4n+2\alpha+2$ is the
+    turning point of the equivalent Schr&ouml;dinger problem; replacing $2\sqrt{nx}$ by $\sqrt{\nu x}$ improves it
+    noticeably at moderate n (toggle <b>Fej&eacute;r asymptotic</b> in Tab 1 to compare). Beyond $x \approx \nu$ the
+    oscillations stop: the weighted function $e^{-x/2}x^{\alpha/2}L_n^{(\alpha)}(x)$ decays exponentially, while the
+    polynomial itself grows like its leading term $(-x)^n/n!$. A polynomial of degree n has exactly n real, positive,
+    simple roots, all inside $(0, \nu)$, increasingly dense near the origin &mdash; the same qualitative story as
+    Bessel functions at large order.</p>
   <div class="info-box">
     <div class="icon">&#8505;</div>
     <div>Those n positive roots are not a curiosity &mdash; they are exactly the abscissas used
@@ -874,7 +889,7 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
   <h3 class="sub-head">Interactive: Test Orthogonality Numerically</h3>
   <p class="body-text">Choose two degrees n, m and an order &alpha;. The plot shows the weighted
     integrand $x^{\alpha}e^{-x}L_n^{(\alpha)}(x)L_m^{(\alpha)}(x)$; the panel below numerically
-    integrates it (trapezoidal rule out to where the exponential has killed the integrand) and
+    integrates it (Simpson’s rule out to where the exponential has killed the integrand) and
     compares to the closed-form prediction.</p>
   <div class="controls">
     <div class="control">
@@ -996,8 +1011,11 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
       the Abramowitz &amp; Stegun / CRC convention satisfying the ODE in Tab 1 directly). The
       orbital <i>shapes</i> are identical either way &mdash; only the bookkeeping of constants out
       front differs. To stay convention-proof, every $R_{nl}(r)$ plotted on this page is
-      <b>normalized numerically</b> (trapezoidal quadrature on $\int_0^\infty R^2 r^2\,dr=1$)
-      rather than trusting a particular closed-form prefactor.</div>
+      normalized with the closed-form prefactor of the modern convention,
+      $N_{nl} = \sqrt{\left(\frac{2}{na_0}\right)^{3}\frac{(n-l-1)!}{2n\,(n+l)!}}$, and the readout
+      &ldquo;&int;R&sup2;r&sup2;dr&rdquo; checks numerically that the result integrates to 1. The mean and most probable radii
+      are compared with the exact results $\langle r\rangle = \tfrac{a_0}{2}[3n^2 - l(l+1)]$ and, for $l = n-1$,
+      $r_{\rm mp} = n^2a_0$.</div>
   </div>
 
   <h3 class="sub-head">Interactive: Radial Wavefunctions</h3>
@@ -1106,7 +1124,7 @@ src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
   </div>
 
   <h3 class="sub-head">Transition Selection Rules</h3>
-  <p class="body-text">Electric-dipole transitions between two hydrogen states are only allowed if
+  <p class="body-text">Electric-dipole transitions between two hydrogen states (spin ignored, any change of n) are only allowed if
     &Delta;&#8467; = &plusmn;1 and &Delta;m = 0, &plusmn;1. Pick a second state to test against the
     explorer state above.</p>
   <div class="controls">
@@ -1210,7 +1228,9 @@ const Mx = (() => {
     const rho = 2*r/(n*a0);
     return Math.exp(-rho/2) * Math.pow(rho, l) * laguerreL(n-l-1, 2*l+1, rho);
   }
-  // build numerically-normalized R_nl(r) on a grid: returns {rs, Rs, rMax}
+  // closed-form normalisation (modern / A&S convention): N = sqrt((2/na0)^3 (n-l-1)! / (2n (n+l)!))
+  function radialNorm(n, l, a0){ return Math.sqrt(Math.pow(2/(n*a0), 3) * factorial(n-l-1) / (2*n*factorial(n+l))); }
+  // R_nl(r) on a grid with the analytic prefactor; returns {rs, Rs, rMax, dr, normCheck}
   function buildNormalizedRadial(n, l, a0, steps){
     a0 = a0 || 1;
     steps = steps || 400;
@@ -1222,15 +1242,12 @@ const Mx = (() => {
       rs[i] = r;
       Rs[i] = radialRaw(n, l, r, a0);
     }
-    let sum = 0;
-    for(let i = 0; i < steps; i++){
-      const f1 = Rs[i]*Rs[i]*rs[i]*rs[i];
-      const f2 = Rs[i+1]*Rs[i+1]*rs[i+1]*rs[i+1];
-      sum += 0.5*(f1+f2)*dr;
-    }
-    const norm = Math.sqrt(sum) || 1;
-    for(let i = 0; i <= steps; i++) Rs[i] /= norm;
-    return {rs, Rs, rMax, dr};
+    const N = radialNorm(n, l, a0);
+    for(let i = 0; i <= steps; i++) Rs[i] *= N;
+    // numerical check of ∫R²r²dr over a longer range (the plotted range cuts a small tail)
+    let sum = 0; const R2 = 3*rMax, m = 3*steps, h = R2/m;
+    for(let i = 0; i <= m; i++){ const r = i*h, v = N*radialRaw(n, l, r, a0); sum += (i === 0 || i === m ? 0.5 : 1)*v*v*r*r; }
+    return {rs, Rs, rMax, dr, normCheck: sum*h};
   }
   // trapezoidal integral of f over [a,b] with n steps
   function trapz(f, a, b, n){
@@ -1279,7 +1296,7 @@ const Mx = (() => {
       return { x: xi, w: xi / ((n+1)*(n+1)*Lnp1*Lnp1) };
     });
   }
-  return { factorial, binom, laguerreL, laguerreLderiv, laguerreCoeffs,
+  return { factorial, binom, laguerreL, laguerreLderiv, laguerreCoeffs, radialNorm,
            assocLegendre, angularDensity, radialRaw, buildNormalizedRadial,
            trapz, laguerreRoots, gaussLaguerreWeights };
 })();
@@ -1297,6 +1314,7 @@ const Plot = (() => {
       baseHeights.set(canvas, canvas.getAttribute('height') ? parseFloat(canvas.getAttribute('height')) : (canvas.height || 300));
     }
     const cssH = baseHeights.get(canvas);
+    canvas.style.width = '100%';          // let the layout decide the width (a fixed px width from an earlier draw would never shrink)
     let cssW = canvas.clientWidth || (canvas.parentElement && canvas.parentElement.clientWidth) || 0;
     if(!cssW) cssW = 600; // canvas is in a currently-hidden tab; placeholder size, redrawn for real on tab activation
     canvas.width = Math.max(1, Math.round(cssW*dpr));
@@ -1410,10 +1428,15 @@ tabButtons.forEach(btn => {
     (redrawFns[id]||[]).forEach(fn=>fn());
   });
 });
-window.addEventListener('resize', () => {
-  const active = document.querySelector('.tab-btn.active').dataset.tab;
-  (redrawFns[active]||[]).forEach(fn=>fn());
-});
+let resizeTimer = null;
+window.__lagRedraw = () => { const a = document.querySelector('.tab-btn.active'); if(a) (redrawFns[a.dataset.tab]||[]).forEach(fn=>fn()); };
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(window.__lagRedraw, 120); });
+// accessibility: tab roles and arrow-key navigation
+document.getElementById('tabNav').setAttribute('role', 'tablist');
+tabButtons.forEach((b, i) => { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'tab-'+b.dataset.tab); b.setAttribute('aria-selected', b.classList.contains('active'));
+  b.addEventListener('click', () => tabButtons.forEach(x => x.setAttribute('aria-selected', x === b)));
+  b.addEventListener('keydown', e => { if(e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const j = (i + (e.key === 'ArrowRight' ? 1 : tabButtons.length - 1)) % tabButtons.length; tabButtons[j].focus(); tabButtons[j].click(); }); });
+tabPanels.forEach(p => p.setAttribute('role', 'tabpanel'));
 
 /* ======================================================================
    HERO ANIMATION — electron probability cloud, real radial+angular physics
@@ -1622,6 +1645,13 @@ window.addEventListener('resize', () => {
 
   modeSingleBtn.addEventListener('click', ()=>{ familyMode=false; modeSingleBtn.classList.add('active'); modeFamilyBtn.classList.remove('active'); draw(); });
   modeFamilyBtn.addEventListener('click', ()=>{ familyMode=true; modeFamilyBtn.classList.add('active'); modeSingleBtn.classList.remove('active'); draw(); });
+  const asymBtn = document.getElementById('s1_asym'); let showAsym = false;
+  const wtBtn = document.getElementById('s1_wt'); let weighted = false;
+  wtBtn.addEventListener('click', ()=>{ weighted = !weighted; wtBtn.classList.toggle('active', weighted); draw(); });
+  asymBtn.addEventListener('click', ()=>{ showAsym = !showAsym; asymBtn.classList.toggle('active', showAsym); draw(); });
+  // Fejér: L_n^a(x) ≈ e^{x/2} x^{-a/2-1/4} N^{a/2-1/4}/√π · cos(2√(Nx) − aπ/2 − π/4), with N = n + (a+1)/2 (i.e. 2√(Nx) = √(νx), ν = 4n+2a+2)
+  function fejer(n, a, x){ const N = n + (a + 1)/2; if(x <= 0 || x > 0.9*(4*N)) return NaN;
+    return Math.exp(x/2) * Math.pow(x, -a/2 - 0.25) * Math.pow(N, a/2 - 0.25) / Math.sqrt(Math.PI) * Math.cos(2*Math.sqrt(N*x) - a*Math.PI/2 - Math.PI/4); }
 
   const seriesColors = ['#2ee6e6','#f5a623','#4ee08a','#b07cf5','#f5615a','#5cc8ff','#e0c34e','#ff8fc6','#7fffd4','#ffa07a'];
 
@@ -1640,24 +1670,32 @@ window.addEventListener('resize', () => {
     const xMax = 16;
     const xs = []; for(let i=0;i<=300;i++) xs.push(i/300*xMax);
 
+    const W = x => weighted ? Math.exp(-x/2)*Math.pow(x, a/2) : 1;
     const series = [];
     if(familyMode){
       for(let k=0;k<=n;k++){
-        const ys = xs.map(x=>Mx.laguerreL(k,a,x));
+        const ys = xs.map(x=>Mx.laguerreL(k,a,x)*W(x));
         series.push({n:k, ys, color: seriesColors[k%seriesColors.length]});
       }
     } else {
-      const ys = xs.map(x=>Mx.laguerreL(n,a,x));
+      const ys = xs.map(x=>Mx.laguerreL(n,a,x)*W(x));
       series.push({n, ys, color:'#2ee6e6'});
     }
     let allY = [];
     series.forEach(s=>allY = allY.concat(s.ys));
     const [yMin,yMax] = Plot.niceMinMax(allY, 0.15);
     const pad = {l:42,r:16,t:14,b:28};
-    const {px,py} = Plot.axes(ctx,w,h,pad,0,xMax,yMin,yMax,{xDec:0,yDec:1});
+    const {px,py} = Plot.axes(ctx,w,h,pad,0,xMax,yMin,yMax,{xDec:0,yDec:weighted?2:1,nx:8});
     series.forEach(s=> Plot.line(ctx,px,py,xs,s.ys,s.color,2));
+    let asymLegend = '';
+    if(showAsym && !familyMode && n >= 1){
+      const ya = xs.map(x => { const v = fejer(n, a, x)*W(x); return isFinite(v) && v >= yMin && v <= yMax ? v : NaN; });
+      Plot.line(ctx,px,py,xs,ya,'#f5a623',1.8,[6,4]);
+      asymLegend = `<span><i style="background:#f5a623"></i>Fej&eacute;r large-n approximation (x &lt; 0.9&nu;)</span>`;
+    }
 
-    legend.innerHTML = series.map(s=>`<span><i style="background:${s.color}"></i>L<sub>${s.n}</sub><sup>(${a})</sup>(x)</span>`).join('');
+    const wl = weighted ? `e<sup>&minus;x/2</sup>x<sup>${a}/2</sup>&thinsp;` : '';
+    legend.innerHTML = series.map(s=>`<span><i style="background:${s.color}"></i>${wl}L<sub>${s.n}</sub><sup>(${a})</sup>(x)</span>`).join('') + asymLegend;
 
     // coefficient table for current n,a
     const coeffs = Mx.laguerreCoeffs(n,a);
@@ -1703,16 +1741,29 @@ window.addEventListener('resize', () => {
     p1nVal.textContent = n; p1aVal.textContent = a; p1xVal.textContent = x.toFixed(1);
     const Ln = Mx.laguerreL(n,a,x);
     const Lnm1 = Mx.laguerreL(n-1,a,x);
-    const directNext = Mx.laguerreL(n+1,a,x);
+    // independent evaluation: the explicit coefficient sum (Horner), not the recurrence
+    const explicit = (k) => { const c = Mx.laguerreCoeffs(k,a); let v = 0; for(let i=c.length-1;i>=0;i--) v = v*x + c[i]; return v; };
+    const directNext = explicit(n+1);
     const fromRecurrence = ((2*n+a+1-x)*Ln - (n+a)*Lnm1)/(n+1);
     const diff = Math.abs(directNext - fromRecurrence);
+    // derivative identity d/dx L_n^a = −L_{n−1}^{a+1}, checked by a central difference
+    const hh = 1e-5, dNum = (Mx.laguerreL(n,a,x+hh) - Mx.laguerreL(n,a,x-hh))/(2*hh), dId = -Mx.laguerreL(n-1,a+1,x);
+    // order shift L_n^a = L_n^{a+1} − L_{n−1}^{a+1}
+    const shift = Mx.laguerreL(n,a+1,x) - Mx.laguerreL(n-1,a+1,x);
+    const rel = (u,v) => Math.abs(u-v)/Math.max(1, Math.abs(v));
     p1result.innerHTML = `
       <div class="stat-row" style="margin:0;">
         <div class="stat-chip"><div class="label">L<sub>${n}</sub><sup>(${a})</sup>(x)</div><div class="value cyan">${Ln.toFixed(6)}</div></div>
         <div class="stat-chip"><div class="label">L<sub>${n-1}</sub><sup>(${a})</sup>(x)</div><div class="value cyan">${Lnm1.toFixed(6)}</div></div>
-        <div class="stat-chip"><div class="label">L<sub>${n+1}</sub><sup>(${a})</sup>(x) direct</div><div class="value amber">${directNext.toFixed(6)}</div></div>
+        <div class="stat-chip"><div class="label">L<sub>${n+1}</sub><sup>(${a})</sup>(x) from the explicit sum</div><div class="value amber">${directNext.toFixed(6)}</div></div>
         <div class="stat-chip"><div class="label">L<sub>${n+1}</sub><sup>(${a})</sup>(x) via recurrence</div><div class="value green">${fromRecurrence.toFixed(6)}</div></div>
         <div class="stat-chip"><div class="label">|difference|</div><div class="value purple">${diff.toExponential(2)}</div></div>
+      </div>
+      <div class="stat-row" style="margin:8px 0 0;">
+        <div class="stat-chip"><div class="label">dL<sub>${n}</sub><sup>(${a})</sup>/dx numerically</div><div class="value cyan">${dNum.toFixed(6)}</div></div>
+        <div class="stat-chip"><div class="label">&minus;L<sub>${n-1}</sub><sup>(${a+1})</sup>(x)</div><div class="value green">${dId.toFixed(6)}</div></div>
+        <div class="stat-chip"><div class="label">L<sub>${n}</sub><sup>(${a+1})</sup> &minus; L<sub>${n-1}</sub><sup>(${a+1})</sup></div><div class="value green">${shift.toFixed(6)}</div></div>
+        <div class="stat-chip"><div class="label">rel. errors (derivative / shift)</div><div class="value purple">${rel(dNum,dId).toExponential(1)} / ${rel(shift,Ln).toExponential(1)}</div></div>
       </div>`;
   }
   [p1n,p1a,p1x].forEach(el=>el.addEventListener('input', drawRecurrence));
@@ -1789,16 +1840,21 @@ window.addEventListener('resize', () => {
     Plot.fillUnder(ctx,px,py,xs,ys,0, n===m ? 'rgba(78,224,138,0.18)' : 'rgba(46,230,230,0.14)');
     Plot.line(ctx,px,py,xs,ys, n===m ? '#4ee08a' : '#2ee6e6', 2);
 
-    const integral = Mx.trapz(x => Math.pow(x,a)*Math.exp(-x)*Mx.laguerreL(n,a,x)*Mx.laguerreL(m,a,x), 0, xMax, 2000);
+    // integrate far enough that the tail of x^(n+m+a) e^(-x) is negligible (it peaks at x = n+m+a)
+    const xInt = Math.max(40, (n+m+a) + 14*Math.sqrt(n+m+a+1) + 25);
+    const integral = simpson(x => Math.pow(x,a)*Math.exp(-x)*Mx.laguerreL(n,a,x)*Mx.laguerreL(m,a,x), 0, xInt, 4000);
     const expected = n===m ? gammaInt(n+a+1)/Mx.factorial(n) : 0;
+    const scale = Math.sqrt(gammaInt(n+a+1)/Mx.factorial(n) * gammaInt(m+a+1)/Mx.factorial(m));   // size of the two norms
+    const relErr = Math.abs(integral-expected)/scale;
     o1stats.innerHTML = `
-      <div class="stat-chip"><div class="label">numeric &int; (trapezoid)</div><div class="value cyan">${integral.toFixed(5)}</div></div>
+      <div class="stat-chip"><div class="label">numeric &int; (Simpson, 0 &hellip; ${xInt.toFixed(0)})</div><div class="value cyan">${integral.toFixed(5)}</div></div>
       <div class="stat-chip"><div class="label">closed form</div><div class="value amber">${expected.toFixed(5)}</div></div>
-      <div class="stat-chip"><div class="label">|difference|</div><div class="value ${Math.abs(integral-expected)<1e-3?'green':'purple'}">${Math.abs(integral-expected).toExponential(2)}</div></div>
+      <div class="stat-chip"><div class="label">|difference| / ‖L<sub>n</sub>‖‖L<sub>m</sub>‖</div><div class="value ${relErr<1e-6?'green':'purple'}">${relErr.toExponential(2)}</div></div>
       <div class="stat-chip"><div class="label">n = m ?</div><div class="value ${n===m?'green':'purple'}">${n===m?'YES':'no'}</div></div>`;
   }
   // gamma(n+1) for integer/half coverage of n+a+1 where a is integer here -> always integer arg
   function gammaInt(k){ return Mx.factorial(Math.round(k)-1); }
+  function simpson(f, a, b, n){ n = n % 2 ? n + 1 : n; const h = (b-a)/n; let s = f(a) + f(b); for(let i=1;i<n;i++) s += (i%2 ? 4 : 2)*f(a+i*h); return s*h/3; }
 
   [o1n,o1m,o1a].forEach(el=>el.addEventListener('input', drawIntegrand));
   registerRedraw('orthogonality', drawIntegrand);
@@ -1869,9 +1925,18 @@ window.addEventListener('resize', () => {
     const nodes = Mx.gaussLaguerreWeights(n);
     glTable.innerHTML = nodes.map((nd,i)=>`<tr><td>${i+1}</td><td class="num">${nd.x.toFixed(5)}</td><td class="num">${nd.w.toFixed(5)}</td></tr>`).join('');
     // check: integrate f(x) = x^2 (degree 2, exact if 2n-1 >= 2 i.e. n>=2) against e^-x weight: exact value = Gamma(3) = 2
-    let approxSum = 0;
-    nodes.forEach(nd => approxSum += nd.w * (nd.x*nd.x));
-    glCheck.textContent = `Test: ∫₀^∞ x² e^(−x) dx = 2 exactly (Γ(3)). Quadrature with these ${n} nodes gives ${approxSum.toFixed(6)}.`;
+    const Q = f => nodes.reduce((acc, nd) => acc + nd.w*f(nd.x), 0);
+    const p = 2*n - 1, fac = k => Mx.factorial(k);
+    const rows = [
+      ['∑ wᵢ  (= ∫e^(−x)dx)', Q(() => 1), 1],
+      [`x^${p}  (degree 2n−1: exact)`, Q(x => Math.pow(x, p)), fac(p)],
+      [`x^${p+1}  (degree 2n: first failure)`, Q(x => Math.pow(x, p+1)), fac(p+1)],
+      ['sin x  (exact ½)', Q(Math.sin), 0.5],
+      ['1/(1+x)  (exact 0.596347…)', Q(x => 1/(1+x)), 0.5963473623231940]
+    ];
+    glCheck.innerHTML = `<table class="data-table"><thead><tr><th>f(x) in ∫₀^∞ f(x)e^(−x)dx</th><th>quadrature (${n} nodes)</th><th>exact</th><th>rel. error</th></tr></thead><tbody>` +
+      rows.map(([lab, q, ex]) => `<tr><td>${lab}</td><td class="num">${q.toPrecision(10)}</td><td class="num">${ex.toPrecision(10)}</td><td class="num">${(Math.abs(q-ex)/Math.abs(ex)).toExponential(1)}</td></tr>`).join('') +
+      `</tbody></table><div style="margin-top:6px">Polynomials up to degree 2n−1 are integrated exactly; x<sup>2n</sup> is the first that is not (relative error n!²/(2n)!). Smooth non-polynomial functions converge quickly; 1/(1+x), with a singularity at x = −1 close to the interval, converges slowly.</div>`;
   }
   gln.addEventListener('input', drawQuad);
   registerRedraw('orthogonality', drawQuad);
@@ -1919,6 +1984,9 @@ function renderDensityHeatmap(canvas, n, l, m){
 
   const img = ctx.createImageData(w,h);
   const data = img.data;
+  // |Y_lm|² tabulated in cosθ (1025 bins): the per-pixel Legendre recursion was the bottleneck
+  const NC = 1024, Atab = new Float64Array(NC+1);
+  for(let i=0;i<=NC;i++) Atab[i] = Mx.angularDensity(l, m, Math.acos(-1 + 2*i/NC));
   for(let py=0; py<h; py++){
     const z = (cy-py)/scale;
     for(let px2=0; px2<w; px2++){
@@ -1926,9 +1994,9 @@ function renderDensityHeatmap(canvas, n, l, m){
       const r = Math.sqrt(x*x+z*z);
       let dens = 0;
       if(r <= rMax && r>1e-6){
-        const th = Math.acos(Math.max(-1,Math.min(1,z/r)));
+        const u = (Math.max(-1,Math.min(1,z/r)) + 1)*NC/2, i0 = Math.min(NC-1, Math.floor(u)), fu = u - i0;
         const Rv = Rat(r);
-        const A = Mx.angularDensity(l,m,th);
+        const A = Atab[i0]*(1-fu) + Atab[i0+1]*fu;
         dens = Rv*Rv*A;
       }
       const t = Math.min(1, dens/densMax);
@@ -2047,25 +2115,27 @@ function drawEnergyLevels(canvas, highlightN, transitionTo){
     if(mode==='P') Plot.fillUnder(ctx,px,py,xs,ys,0,'rgba(46,230,230,0.16)');
     Plot.line(ctx,px,py,xs,ys, mode==='R' ? '#2ee6e6':'#4ee08a', 2.2);
 
-    // stats: <r>, most probable r, energy, nodes
-    let meanR = 0;
-    for(let i=0;i<xs.length-1;i++){
-      const f1 = xs[i]*xs[i]*xs[i]*rad.Rs[i]*rad.Rs[i];
-      const f2 = xs[i+1]*xs[i+1]*xs[i+1]*rad.Rs[i+1]*rad.Rs[i+1];
-      meanR += 0.5*(f1+f2)*rad.dr;
-    }
+    // stats: <r> (numerical, over 3× the plotted range, and exact), most probable r (refined), energy, nodes
+    const N = Mx.radialNorm(n,l,1), Rf = r => N*Mx.radialRaw(n,l,r,1);
+    let meanR = 0; { const R2 = 3*rad.rMax, m = 2400, hh = R2/m; for(let i=0;i<=m;i++){ const r = i*hh, v = Rf(r); meanR += (i===0||i===m?0.5:1)*r*r*r*v*v; } meanR *= hh; }
+    const meanExact = 0.5*(3*n*n - l*(l+1));
     let mostProbIdx = 0, mostProbVal = -1;
     for(let i=0;i<xs.length;i++){
       const P = xs[i]*xs[i]*rad.Rs[i]*rad.Rs[i];
       if(P>mostProbVal){ mostProbVal=P; mostProbIdx=i; }
     }
+    // golden-section refinement of the outermost maximum of r²R²
+    let lo = xs[Math.max(0, mostProbIdx-1)], hi = xs[Math.min(xs.length-1, mostProbIdx+1)]; const P = r => r*r*Rf(r)*Rf(r), gr = (Math.sqrt(5)-1)/2;
+    for(let it=0; it<60; it++){ const c = hi - gr*(hi-lo), d = lo + gr*(hi-lo); if(P(c) > P(d)) hi = d; else lo = c; }
+    const rMP = 0.5*(lo+hi);
     const E = -13.6/(n*n);
     const radialNodes = n-l-1;
 
     stats.innerHTML = `
       <div class="stat-chip"><div class="label">Energy E<sub>n</sub></div><div class="value amber">${E.toFixed(2)} eV</div></div>
-      <div class="stat-chip"><div class="label">&#10216;r&#10217; (mean radius)</div><div class="value cyan">${meanR.toFixed(2)} a&#8320;</div></div>
-      <div class="stat-chip"><div class="label">most probable r</div><div class="value cyan">${xs[mostProbIdx].toFixed(2)} a&#8320;</div></div>
+      <div class="stat-chip"><div class="label">&#10216;r&#10217; numerical / exact</div><div class="value cyan">${meanR.toFixed(3)} / ${meanExact.toFixed(3)} a&#8320;</div></div>
+      <div class="stat-chip"><div class="label">most probable r${l===n-1?' (exact n²a₀)':''}</div><div class="value cyan">${rMP.toFixed(3)}${l===n-1?' / '+(n*n).toFixed(3):''} a&#8320;</div></div>
+      <div class="stat-chip"><div class="label">&int;R&sup2;r&sup2;dr (closed-form N<sub>nl</sub>)</div><div class="value green">${rad.normCheck.toFixed(6)}</div></div>
       <div class="stat-chip"><div class="label">radial nodes</div><div class="value green">${radialNodes}</div></div>
       <div class="stat-chip"><div class="label">angular nodes</div><div class="value green">${l}</div></div>`;
 
@@ -2132,14 +2202,18 @@ function drawEnergyLevels(canvas, highlightN, transitionTo){
 
     // selection rule check
     const dl = s2.l - s1.l, dm = s2.m - s1.m;
-    const allowed = Math.abs(dl)===1 && Math.abs(dm)<=1 && s2.n!==s1.n;
+    const allowed = Math.abs(dl)===1 && Math.abs(dm)<=1;          // Δn is unrestricted (Δn = 0 is allowed too, e.g. 2s ↔ 2p)
     const E2 = -13.6/(s2.n*s2.n);
     const dE = E2 - E; // eV, sign relative to 1->2
     const absdE = Math.abs(dE);
     let wavelengthTxt = '';
+    const SERIES = {1:'Lyman', 2:'Balmer', 3:'Paschen', 4:'Brackett', 5:'Pfund', 6:'Humphreys'};
     if(absdE > 1e-9){
       const lambda_nm = 1239.84 / absdE; // hc in eV*nm
-      wavelengthTxt = `&lambda; = ${lambda_nm.toFixed(1)} nm (${dE<0?'emission':'absorption'} if ${s1.n}&#8467;${s1.m>=0?'+':''}${s1.m} &rarr; ${s2.n}${SUBSHELL[s2.l]})`;
+      const lower = Math.min(s1.n, s2.n), band = lambda_nm < 380 ? 'ultraviolet' : lambda_nm <= 750 ? 'visible' : 'infrared';
+      wavelengthTxt = `${orbitalLabel(s1.n,s1.l)} &rarr; ${orbitalLabel(s2.n,s2.l)} is ${dE<0?'an emission':'an absorption'} line at &lambda; = ${lambda_nm.toFixed(1)} nm (${band}; ${SERIES[lower]} series, lower level n = ${lower}).`;
+    } else {
+      wavelengthTxt = `Both states have n = ${s1.n}, so in this (Bohr/Schr&ouml;dinger) model they are degenerate and the photon energy is zero; in real hydrogen fine structure and the Lamb shift split them by ~10⁻⁵ eV (microwave transitions, e.g. 2s&ndash;2p at 1.06 GHz).`;
     }
     e2result.innerHTML = `
       <div class="stat-row" style="margin:0 0 10px;">
@@ -2147,6 +2221,7 @@ function drawEnergyLevels(canvas, highlightN, transitionTo){
         <div class="stat-chip"><div class="label">&Delta;m</div><div class="value ${Math.abs(dm)<=1?'green':'purple'}">${dm>0?'+':''}${dm}</div></div>
         <div class="stat-chip"><div class="label">&Delta;E</div><div class="value amber">${dE.toFixed(3)} eV</div></div>
         <div class="stat-chip"><div class="label">dipole transition</div><div class="value ${allowed?'green':'purple'}">${allowed?'ALLOWED':'FORBIDDEN'}</div></div>
+        <div class="stat-chip"><div class="label">&lambda;</div><div class="value cyan">${absdE>1e-9 ? (1239.84/absdE).toFixed(1)+' nm' : '—'}</div></div>
       </div>
       <p style="font-size:13px;color:var(--text-dim);">${orbitalLabel(s1.n,s1.l)} (m=${s1.m}) &harr; ${orbitalLabel(s2.n,s2.l)} (m=${s2.m}): electric-dipole selection rules require &Delta;&#8467;=&plusmn;1 and &Delta;m=0,&plusmn;1. ${allowed? 'This transition satisfies both, so it can proceed via single-photon electric-dipole emission/absorption. '+wavelengthTxt : 'This transition violates the selection rule above, so it is forbidden at electric-dipole order (it would need a much weaker higher-multipole or two-photon process).'}</p>`;
   }
