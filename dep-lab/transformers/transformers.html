@@ -408,10 +408,10 @@ mjx-container{max-width:100%; overflow-x:auto; overflow-y:hidden}
         </select>
       </div>
       <div class="field" id="customKWrap" style="display:none;">
-        <label>Custom K(x,s) real part (variables: x, s)</label>
-        <input type="text" id="customKRe" value="cos(s*x)*exp(-0.1*x)">
+        <label>Custom K(x,s) real part (variables: x, s = Re s = σ, w = Im s = ω)</label>
+        <input type="text" id="customKRe" value="exp(-s*x)*cos(w*x)*exp(-0.1*x)">
         <label style="margin-top:8px;">Custom K(x,s) imag part</label>
-        <input type="text" id="customKIm" value="-sin(s*x)*exp(-0.1*x)">
+        <input type="text" id="customKIm" value="-exp(-s*x)*sin(w*x)*exp(-0.1*x)">
       </div>
       <div class="field">
         <label>f(x) preset (x ≥ 0)</label>
@@ -921,6 +921,25 @@ function analyticFT(w, preset, a){
   }
 }
 
+function fourierBreaks(preset, a, L){
+  if(preset==='rect') return [-a, a];
+  if(preset==='expcausal' || preset==='expdecay') return [0];
+  if(preset==='square'){ const T=2*Math.PI/a, out=[]; for(let k=Math.ceil(-2*L/T); k<=Math.floor(2*L/T); k++) out.push(k*T/2); return out; }
+  return [];
+}
+// composite Simpson on sub-intervals between breakpoints, panels shared in proportion to length
+function simpsonComplexPW(fRe, fIm, lo, hi, n, bps){
+  const pts=[lo, ...bps.filter(b=>b>lo+1e-12 && b<hi-1e-12).sort((u,v)=>u-v), hi];
+  if(pts.length===2) return simpsonComplex(fRe, fIm, lo, hi, n);
+  let re=0, im=0;
+  for(let k=0;k<pts.length-1;k++){
+    let m=Math.max(2, Math.round(n*(pts[k+1]-pts[k])/(hi-lo))); if(m%2) m++;
+    // evaluate just inside each piece so a jump value at the edge is taken from the correct side
+    const e=1e-12*(hi-lo), r=simpsonComplex(fRe, fIm, pts[k]+e, pts[k+1]-e, m); re+=r.re; im+=r.im;
+  }
+  return {re, im};
+}
+
 let fourierAnimReq = null;
 function renderFourier(){
   if(fourierMode === 'analytic') renderFourierAnalytic();
@@ -953,7 +972,7 @@ function renderFourierAnalytic(){
   for(const w of wArr){
     const fReFn = (x)=> getFx(x,preset,a)*Math.cos(w*x);
     const fImFn = (x)=> -getFx(x,preset,a)*Math.sin(w*x);
-    const res = simpsonComplex(fReFn, fImFn, -L, L, N);
+    const res = simpsonComplexPW(fReFn, fImFn, -L, L, N, fourierBreaks(preset, a, L));
     numMag.push(Math.hypot(res.re,res.im));
     if(hasAnalytic){
       const an = analyticFT(w, preset, a);
@@ -981,7 +1000,12 @@ function renderFourierAnalytic(){
   ], null, 'x');
 
   // formula note
-  let label = hasAnalytic ? analytic.label : `\\text{No elementary closed form — evaluated purely by numeric Simpson integration.}`;
+  const deltaLabels = {
+    const: `F(\\omega)=2\\pi\\,\\delta(\\omega)\\;\\text{— on }[-L,L]\\text{ the numeric result is }\\tfrac{2\\sin\\omega L}{\\omega}\\text{, a spike of height }2L`,
+    sin: `F(\\omega)=i\\pi\\big[\\delta(\\omega+a)-\\delta(\\omega-a)\\big]\\;\\text{— truncation to }[-L,L]\\text{ turns the deltas into peaks of height }\\approx L\\text{ at }\\omega=\\pm a`,
+    square: `F(\\omega)=\\sum_{n\\,\\text{odd}}\\frac{4i}{n}\\big[\\delta(\\omega+na)-\\delta(\\omega-na)\\big]\\;\\text{— peaks only at odd harmonics }\\pm a,\\pm3a,\\ldots\\text{ with heights falling as }1/n`,
+  };
+  let label = hasAnalytic ? analytic.label : (deltaLabels[preset] || `\\text{No elementary closed form — evaluated purely by numeric Simpson integration.}`);
   fEls.formula.innerHTML = `<b>f(x):</b> preset "${preset}" &nbsp;·&nbsp; <b>Analytic F(ω):</b> \\(${label}\\)`;
   typeset(fEls.formula);
 }
@@ -1000,7 +1024,7 @@ document.getElementById('animateSweep').addEventListener('click', ()=>{
     // partial spectrum up to idx
     const wSub = wArr.slice(0, idx+1);
     const mag = wSub.map(ww=>{
-      const res = simpsonComplex((x)=>getFx(x,preset,a)*Math.cos(ww*x), (x)=>-getFx(x,preset,a)*Math.sin(ww*x), -L, L, N);
+      const res = simpsonComplexPW((x)=>getFx(x,preset,a)*Math.cos(ww*x), (x)=>-getFx(x,preset,a)*Math.sin(ww*x), -L, L, N, fourierBreaks(preset, a, L));
       return Math.hypot(res.re,res.im);
     });
     plotDark('plotFw', [{x:wSub,y:mag,type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2},name:'|F(ω)| building...'}], null, 'ω');
@@ -1157,10 +1181,11 @@ function getKernel(x, sigma, omega, type){
     case 'cosine': return {re: Math.cos(omega*x), im:0};
     case 'sine': return {re: Math.sin(omega*x), im:0};
     case 'custom': {
-      const fRe = compileExpr(lapEls.customKRe.value, ['x','s']);
-      const fIm = compileExpr(lapEls.customKIm.value, ['x','s']);
+      const fRe = compileExpr(lapEls.customKRe.value, ['x','s','w']);
+      const fIm = compileExpr(lapEls.customKIm.value, ['x','s','w']);
       const sApprox = sigma; // treat "s" symbol as sigma for custom real kernels; omega available if user writes s
-      return {re: fRe(x, sigma) , im: fIm(x, sigma)};
+      const kr=fRe(x, sigma, omega), ki=fIm(x, sigma, omega);
+      return {re: isFinite(kr)?kr:0, im: isFinite(ki)?ki:0};
     }
     default: return {re:0,im:0};
   }
@@ -1240,7 +1265,7 @@ function renderLaplace(){
     anaNote = ` &nbsp;·&nbsp; <b>Closed form:</b> \\(${lapInfo.label}\\); at the current σ the numeric value differs by ${(100*relErr).toFixed(relErr<0.01?3:1)}%`+
       (relErr>0.01 ? ` because the integral is cut off at X_max (the factor \\(e^{-\\sigma X_{\\max}}\\) is not yet negligible): raise X_max or σ.` : `.`);
   }
-  if(type==='custom') kernelLabel += '\\;(s\\text{ is taken as the real damping }\\sigma)';
+  if(type==='custom') kernelLabel += '\\;(s=\\sigma\\text{ and }w=\\omega\\text{ in the expression})';
   lapEls.formula.innerHTML = `<b>Kernel:</b> \\(K=${kernelLabel}\\) &nbsp;·&nbsp; <b>F(s)</b> computed by Simpson integration over \\(x\\in[0,${Xmax}]\\), \\(s=\\sigma+i\\omega\\).${anaNote}${sweepNote}`;
   typeset(lapEls.formula);
 }

@@ -465,6 +465,17 @@ body.x-sim .module-panel > .map-row, body.x-sim .module-panel > .section:not(.x-
   *{ box-shadow:none !important; text-shadow:none !important; }
 }
 .readout-row[id^="xr-"] .readout{ text-transform:none; letter-spacing:.03em; }
+/* compact module navigation: one scrollable row; "All" expands the full grid */
+.module-nav{ flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; gap:6px; padding:6px 0; scrollbar-width:thin; align-items:center; }
+.module-nav .module-btn{ flex:0 0 auto; min-width:0; max-width:none; padding:6px 11px; display:flex; align-items:center; gap:6px; }
+.module-nav .module-btn .mi{ margin:0; }
+.module-nav .module-btn .mi span{ white-space:nowrap; }
+.module-nav .module-btn .midx{ position:static; opacity:.55; font-size:10px; order:-1; }
+.module-nav .x-allbtn{ flex:0 0 auto; position:sticky; left:0; z-index:2; font-family:'JetBrains Mono'; font-size:10.5px; letter-spacing:.06em; color:var(--cyan); background:var(--panel2); border:1px solid var(--cyan); border-radius:4px; padding:7px 10px; cursor:pointer; box-shadow:6px 0 10px rgba(var(--bg-rgb),.9); }
+.module-nav.expanded{ flex-wrap:wrap; overflow:visible; }
+.module-nav.expanded .module-btn{ flex:1 1 170px; max-width:220px; }
+.module-nav.expanded .x-allbtn{ position:static; box-shadow:none; }
+@media (max-width:700px){ .module-nav.expanded .module-btn{ flex:1 1 140px; } }
 
 @media print{ html{
   --bg:#eef2f6;
@@ -10129,10 +10140,22 @@ const XNav = (() => {
     const blob=new Blob([rows.join('\n')],{type:'text/csv'}), a=document.createElement('a');
     a.href=URL.createObjectURL(blob); a.download=name+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500);
   }
+  // compact nav: prepend an "All" toggle after every buildNav; collapse after choosing
+  Object.entries(ENG).forEach(([t,eng])=>{
+    const ob=eng.buildNav;
+    eng.buildNav=function(){ ob.call(this); const nav=document.getElementById(t==='universal'?'module-nav':'module-nav-'+t); if(!nav) return;
+      const n=this.registry.filter(m=>!m.locked).length;
+      const b=document.createElement('button'); b.type='button'; b.className='x-allbtn'; b.textContent='☰ All '+n; b.title='Show all modules';
+      b.addEventListener('click',()=>{ const on=nav.classList.toggle('expanded'); b.textContent=(on?'✕ Close':'☰ All '+n); });
+      nav.insertBefore(b, nav.firstChild); };
+  });
   // wrap every engine's activate
   Object.values(ENG).forEach(eng=>{
     const orig=eng.activate;
-    eng.activate=function(id){ orig.call(this,id); decorate(document.getElementById('panel-'+id)); if(tabOf(this)===curTab()) setHash(); };
+    eng.activate=function(id){ orig.call(this,id); decorate(document.getElementById('panel-'+id)); if(tabOf(this)===curTab()) setHash();
+      const t=tabOf(this), nav=document.getElementById(t==='universal'?'module-nav':'module-nav-'+t);
+      if(nav){ if(nav.classList.contains('expanded')){ nav.classList.remove('expanded'); const ab=nav.querySelector('.x-allbtn'); if(ab) ab.textContent='☰ All '+this.registry.filter(m=>!m.locked).length; }
+        const btn=nav.querySelector(`.module-btn[data-id="${id}"]`); if(btn) requestAnimationFrame(()=>{ const nr=nav.getBoundingClientRect(), br=btn.getBoundingClientRect(); if(br.left<nr.left+90||br.right>nr.right) nav.scrollLeft+= (br.left-nr.left) - nr.width/2 + br.width/2; }); } };
   });
 
   function boot(tab){ const e=ENG[tab]; if(e && !e._booted) e.init(); }
