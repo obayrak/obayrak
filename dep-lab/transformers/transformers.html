@@ -217,6 +217,20 @@ footer{padding:26px 6vw; border-top:1px solid var(--line); color:var(--ink-dim);
 .slider-row{display:flex; gap:10px; align-items:center;}
 .slider-row input[type=range]{flex:1;}
 .mini{font-size:10.5px;color:var(--ink-dim);}
+
+/* mobile overflow guards */
+.grid-2 > *, .grid-3plot > *, .two-col > *{min-width:0}
+.card{min-width:0}
+.field input[type=text], .field select{max-width:100%; box-sizing:border-box}
+@media (max-width:760px){
+  .card:has(> table.reftable){overflow-x:auto}
+  nav.tabs{overflow-x:auto; flex-wrap:nowrap}
+  nav.tabs button{white-space:nowrap; flex:0 0 auto}
+  main{padding:20px 4vw 60px}
+}
+mjx-container{max-width:100%; overflow-x:auto; overflow-y:hidden}
+.note, .section-sub{overflow-x:auto; overflow-y:hidden}
+@media (min-width:761px){ nav.tabs{flex-wrap:wrap; padding:0 4vw} nav.tabs button{padding:14px 14px} }
 </style>
 </head>
 <body>
@@ -802,6 +816,7 @@ document.querySelectorAll('.tab-btn').forEach(btn=>{
     if(btn.dataset.tab==='3') requestAnimationFrame(renderQuantum);
     if(btn.dataset.tab==='4') requestAnimationFrame(renderRadonPhantomAndProjection);
     if(btn.dataset.tab==='5') requestAnimationFrame(renderGreen);
+    setTimeout(()=>{ if(window.Plotly) document.querySelectorAll('#tab'+btn.dataset.tab+' .js-plotly-plot').forEach(d=>Plotly.Plots.resize(d)); }, 60);
   });
 });
 
@@ -813,14 +828,14 @@ const REF_DATA = [
   ['phys','Scattering amplitude (Born approx.)','V(r)\\to f(\\mathbf q)','e^{-i\\mathbf q\\cdot\\mathbf r}','First-order scattering amplitude is the Fourier transform of the potential.'],
   ['phys','Structure factor / diffraction','\\rho(\\mathbf r)\\to S(\\mathbf q)','e^{-i\\mathbf q\\cdot\\mathbf r}','X-ray & neutron diffraction patterns are Fourier transforms of density.'],
   ['phys','Green function / propagator','\\text{source}\\to\\text{field}','e^{i(kx-\\omega t)}/(\\omega^2-\\omega_k^2)','Solves inhomogeneous PDEs by convolving with the transformed Green kernel.'],
-  ['phys','Partition function (stat. mech.)','E(n)\\to Z(\\beta)','e^{-\\beta E}','Laplace-type transform of the density of states; β is inverse temperature.'],
-  ['phys','Radon transform (tomography)','\\mu(x,y)\\to p(\\theta,r)','\\delta(r-x\\cos\\theta-y\\sin\\theta)','CT/MRI reconstruct 3D density from line-integral projections.'],
+  ['phys','Partition function (stat. mech.)','g(E)\\to Z(\\beta)','e^{-\\beta E}','Z(β) is the Laplace transform of the density of states g(E); β = 1/kT plays the role of s.'],
+  ['phys','Radon transform (tomography)','\\mu(x,y)\\to p(\\theta,r)','\\delta(r-x\\cos\\theta-y\\sin\\theta)','CT and PET reconstruct cross-sectional images from line-integral projections (MRI instead samples the 2D/3D Fourier transform directly).'],
   ['math','Fourier Transform','f(x)\\to F(\\omega)','e^{-i\\omega x}','Decomposes any function into a continuum of pure sinusoids.'],
   ['math','Laplace Transform','f(t)\\to F(s)','e^{-st}','Converts ODEs/IVPs into algebra; handles causal & growing signals.'],
   ['math','Mellin Transform','f(x)\\to F(s)','x^{s-1}','Scale-invariant analogue of Fourier; used in number theory & asymptotics.'],
   ['math','Hankel Transform','f(r)\\to F(k)','J_\\nu(kr)\\,r','Radially-symmetric analogue of Fourier using Bessel-function kernels.'],
-  ['math','Hilbert Transform','f(x)\\to \\hat f(x)','1/[\\pi(x-x_0)]','Generates the analytic signal; links real & imaginary parts via causality.'],
-  ['math','Abel Transform','f(r)\\to F(y)','\\frac{2r}{\\sqrt{r^2-y^2}}','Projects a radially symmetric function onto a line-of-sight integral.'],
+  ['math','Hilbert Transform','f(x)\\to \\hat f(y)','\\frac{1}{\\pi(y-x)}\\;(\\text{principal value})','Generates the analytic signal; links real & imaginary parts via causality (Kramers–Kronig).'],
+  ['math','Abel Transform','f(r)\\to F(y)','\\frac{2r}{\\sqrt{r^2-y^2}}\\;(r>y)','Projects a radially symmetric function onto a line-of-sight integral.'],
   ['math','Legendre Transform','f(x)\\to f^*(p)','\\text{(sup, not integral kernel)}','Not an integral transform, but plays the same "change of representation" role in thermodynamics/mechanics.'],
   ['math','Z-Transform (discrete)','f[n]\\to F(z)','z^{-n}','Discrete-time analogue of Laplace; core of digital filter design.'],
   ['eng','Transfer function','h(t)\\to H(s)','e^{-st}','Laplace transform of the impulse response fully characterizes an LTI system.'],
@@ -896,10 +911,10 @@ function analyticFT(w, preset, a){
   // returns {re,im,label} or null if no closed form used
   switch(preset){
     case 'const': return null; // delta function, not plottable
-    case 'rect': return { re: 2*Math.sin(w*a)/ (w===0? 1e-9: w) * (w===0? a : 1), im:0,
+    case 'rect': return { re: Math.abs(w)<1e-12 ? 2*a : 2*Math.sin(w*a)/w, im:0,
       label: `F(\\omega)=\\dfrac{2\\sin(\\omega a)}{\\omega}\\;\\text{(sinc-type)}` };
     case 'expdecay': return { re: 2*a/(a*a+w*w), im:0, label:`F(\\omega)=\\dfrac{2a}{a^2+\\omega^2}` };
-    case 'expcausal': { const denom = a*a+w*w; return { re:a/denom, im:w/denom, label:`F(\\omega)=\\dfrac{1}{a+i\\omega}` }; }
+    case 'expcausal': { const denom = a*a+w*w; return { re:a/denom, im:-w/denom, label:`F(\\omega)=\\dfrac{1}{a+i\\omega}` }; }
     case 'sin': return null; // pair of deltas
     case 'gauss': { const val = Math.sqrt(Math.PI/a)*Math.exp(-w*w/(4*a)); return { re: val, im:0, label:`F(\\omega)=\\sqrt{\\dfrac{\\pi}{a}}\\,e^{-\\omega^2/4a}` }; }
     default: return null;
@@ -1072,7 +1087,8 @@ function renderFourierBuilder(){
     return Math.hypot(sRe,sIm)*dt;
   });
   plotDark('plotFw', [{x:freqs,y:mag,type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2},fill:'tozeroy',fillcolor:'rgba(55,230,196,0.08)',name:'|F(f)|'}],
-    {annotations: waveComponents.map(c=>({x:c.freq,y:0,xref:'x',yref:'paper',text:'',showarrow:true,arrowhead:0,ax:0,ay:-6,arrowcolor:'#ffce5c'}))}, 'frequency (Hz)');
+    {annotations: waveComponents.map(c=>{ const fa=Math.abs(c.freq-fs*Math.round(c.freq/fs)); const al=c.freq>fs/2;
+      return {x:fa,y:0,xref:'x',yref:'paper',text:al?`alias of ${c.freq.toFixed(1)} Hz`:'',showarrow:true,arrowhead:0,ax:0,ay:al?-22:-6,arrowcolor:al?'#ff6b6b':'#ffce5c',font:{color:'#ff6b6b',size:9}}; })}, 'frequency (Hz)');
 
   plotDark('plotAccum', [{x:t,y:t.map((_,i)=>windowed.slice(0,i+1).reduce((s,v)=>s+v,0)*dt),type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2},name:'cumulative Σ f(t)·dt'}], null, 't (s)');
 }
@@ -1206,7 +1222,10 @@ function renderLaplace(){
     const res = simpsonComplex(fReFn, fImFn, 0, Xmax, 400);
     return Math.hypot(res.re,res.im);
   });
-  plotDark('plotLapFs', [{x:sigArr,y:magArr,type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2},name:'|F(s)|'},
+  const lapInfo = getAnalyticLaplaceInfo(type, fpreset, a);
+  const lapAna = lapInfo ? sigArr.map(sig=>lapInfo.magFn(sig, omega)) : null;
+  plotDark('plotLapFs', [{x:sigArr,y:magArr,type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2},name:'|F(s)| numeric (Simpson)'},
+    ...(lapAna?[{x:sigArr,y:lapAna,type:'scatter',mode:'markers',marker:{color:cssVar('--ink'),size:3},name:'|F(s)| closed form'}]:[]),
     {x:[sigma],y:[magArr[Math.min(sigArr.length-1,Math.round((sigma-0.05)/(6-0.05)*(sigArr.length-1)))]],type:'scatter',mode:'markers',marker:{color:'#ffce5c',size:9},name:'current σ'}], null, 'σ (Re s)');
 
   let kernelLabel = {laplace:'e^{-sx}', cosine:'\\cos(\\omega x)', sine:'\\sin(\\omega x)', custom:'\\text{custom }K(x,s)'}[type];
@@ -1214,7 +1233,15 @@ function renderLaplace(){
   if(type==='cosine' || type==='sine'){
     sweepNote = ` <b style="color:var(--warn);">Note:</b> this kernel doesn't depend on σ, so |F(s)| is flat across the sweep` + (omega===0 && type==='sine' ? ` — and with ω=0, sin(0·x)=0 everywhere, so F(s)≡0.` : `.`);
   }
-  lapEls.formula.innerHTML = `<b>Kernel:</b> \\(K=${kernelLabel}\\) &nbsp;·&nbsp; <b>F(s)</b> computed by Simpson integration over \\(x\\in[0,${Xmax}]\\), \\(s=\\sigma+i\\omega\\).${sweepNote}`;
+  let anaNote = '';
+  if(lapInfo){
+    const iC = Math.min(sigArr.length-1,Math.round((sigma-0.05)/(6-0.05)*(sigArr.length-1)));
+    const relErr = Math.abs(magArr[iC]-lapAna[iC])/Math.max(lapAna[iC],1e-12);
+    anaNote = ` &nbsp;·&nbsp; <b>Closed form:</b> \\(${lapInfo.label}\\); at the current σ the numeric value differs by ${(100*relErr).toFixed(relErr<0.01?3:1)}%`+
+      (relErr>0.01 ? ` because the integral is cut off at X_max (the factor \\(e^{-\\sigma X_{\\max}}\\) is not yet negligible): raise X_max or σ.` : `.`);
+  }
+  if(type==='custom') kernelLabel += '\\;(s\\text{ is taken as the real damping }\\sigma)';
+  lapEls.formula.innerHTML = `<b>Kernel:</b> \\(K=${kernelLabel}\\) &nbsp;·&nbsp; <b>F(s)</b> computed by Simpson integration over \\(x\\in[0,${Xmax}]\\), \\(s=\\sigma+i\\omega\\).${anaNote}${sweepNote}`;
   typeset(lapEls.formula);
 }
 
@@ -1334,7 +1361,11 @@ function renderQuantum(){
     traces.push({x:pArr,y:anaDens,type:'scatter',mode:'markers',marker:{color:cssVar('--ink'),size:3},name:'|ψ̃(p)|² analytic'});
     formulaLabel = `\\tilde\\psi(p)\\propto\\exp\\!\\left[-\\dfrac{\\sigma^2(p-\\hbar k_0)^2}{\\hbar^2}\\right],\\quad\\text{a Gaussian centered at }p_0=\\hbar k_0`;
   } else if(preset === 'box'){
-    formulaLabel = `\\text{No elementary closed form — evaluated purely by numeric Simpson integration.}`;
+    const anaBox = pArr.map(p=>{ const k=p/hbar, q=Math.PI/L, den=q*q-k*k;
+      const amp = Math.abs(den)<1e-9 ? Math.sqrt(2/L)*L/4*2/Math.sqrt(2*Math.PI*hbar)*1 : Math.sqrt(2/L)*2*q*Math.cos(k*L/2)/den/Math.sqrt(2*Math.PI*hbar);
+      return amp*amp; });
+    traces.push({x:pArr,y:anaBox,type:'scatter',mode:'markers',marker:{color:cssVar('--ink'),size:3},name:'|ψ̃(p)|² analytic'});
+    formulaLabel = `\\tilde\\psi(p)=\\sqrt{\\tfrac{2}{L}}\\,\\frac{2\\pi/L}{\\sqrt{2\\pi\\hbar}}\\,\\frac{\\cos(pL/2\\hbar)}{(\\pi/L)^2-(p/\\hbar)^2}`;
   } else {
     formulaLabel = `\\text{Custom }\\psi(x)\\text{ — evaluated purely by numeric Simpson integration.}`;
   }
@@ -1358,7 +1389,11 @@ function renderQuantum(){
   const mx = moments(xs, psiDens);
   const mp = moments(pArr, dens);
   const product = mx.sd*mp.sd;
-  qmEls.uncertainty.innerHTML = `<b>Numeric estimate</b> (from the plotted grids, ħ=${hbar.toFixed(2)}): \\(\\Delta x\\approx ${mx.sd.toFixed(3)}\\), \\(\\Delta p\\approx ${mp.sd.toFixed(3)}\\), \\(\\Delta x\\,\\Delta p\\approx ${product.toFixed(3)}\\) &nbsp;(compare to the bound \\(\\hbar/2=${(hbar/2).toFixed(3)}\\)).`;
+  let exactNote = '';
+  if(preset==='gaussian') exactNote = ` Exact: \\(\\Delta x=\\sigma=${sigma.toFixed(3)},\\;\\Delta p=\\hbar/2\\sigma=${(hbar/(2*sigma)).toFixed(3)}\\), so \\(\\Delta x\\Delta p=\\hbar/2\\) exactly (minimum uncertainty).`;
+  if(preset==='box'){ const dxE=L*Math.sqrt(1/12-1/(2*Math.PI*Math.PI)), dpE=Math.PI*hbar/L;
+    exactNote = ` Exact: \\(\\Delta x=L\\sqrt{\\tfrac1{12}-\\tfrac1{2\\pi^2}}=${dxE.toFixed(3)},\\;\\Delta p=\\pi\\hbar/L=${dpE.toFixed(3)}\\), product \\(\\approx0.568\\,\\hbar=${(dxE*dpE).toFixed(3)}\\). The numeric Δp is lower because \\(|\\tilde\\psi|^2\\) falls only as \\(1/p^4\\) and the plotted range cuts off its tails; widen the momentum range to approach it.`; }
+  qmEls.uncertainty.innerHTML = `<b>Numeric estimate</b> (from the plotted grids, ħ=${hbar.toFixed(2)}): \\(\\Delta x\\approx ${mx.sd.toFixed(3)}\\), \\(\\Delta p\\approx ${mp.sd.toFixed(3)}\\), \\(\\Delta x\\,\\Delta p\\approx ${product.toFixed(3)}\\) &nbsp;(compare to the bound \\(\\hbar/2=${(hbar/2).toFixed(3)}\\)).${exactNote}`;
   typeset(qmEls.uncertainty);
 }
 
@@ -1641,13 +1676,24 @@ function renderGreen(){
 
   // Solution y(x) = ∫ G(x,xi) f(xi) dxi
   const xSol = range(0, L, 120);
-  const ySol = xSol.map(x=> simpsonReal(xi=> getGreenG(x,xi,preset,L,a,omega0)*getGreenF(xi,fPreset,L), 0, L, N));
+  const causal = (preset==='relax' || preset==='oscillator');
+  const ySol = xSol.map(x=> (causal && x<=0) ? 0 : simpsonReal(xi=> getGreenG(x,xi,preset,L,a,omega0)*getGreenF(xi,fPreset,L), 0, causal? x : L, N));
   gfCachedSolution = {xArr: xSol, yArr: ySol};
 
   const solTraces = [{x:xSol,y:ySol,type:'scatter',mode:'lines',line:{color:'#37e6c4',width:2.4},name:'y(x) numeric'}];
-  if(preset==='string' && fPreset==='uniform'){
-    const anaY = xSol.map(x=> x*(L-x)/2);
-    solTraces.push({x:xSol,y:anaY,type:'scatter',mode:'markers',marker:{color:cssVar('--ink'),size:3},name:'y(x)=x(L−x)/2 analytic'});
+  const anaMap = {
+    'string|uniform': [x=> x*(L-x)/2, 'y=x(L−x)/2', 'y=x(L-x)/2'],
+    'string|sine': [x=> Math.pow(L/(2*Math.PI),2)*Math.sin(2*Math.PI*x/L), 'y=(L/2π)² sin(2πx/L)', 'y=(L/2\\pi)^2\\sin(2\\pi x/L)'],
+    'relax|uniform': [x=> (1-Math.exp(-a*x))/a, 'y=(1−e^(−ax))/a', 'y=(1-e^{-ax})/a'],
+    'oscillator|uniform': [x=> (1-Math.cos(omega0*x))/(omega0*omega0), 'y=(1−cos ω₀x)/ω₀²', 'y=(1-\\cos\\omega_0x)/\\omega_0^2'],
+  };
+  const ana = anaMap[preset+'|'+fPreset];
+  let gfCheck = '';
+  if(ana){
+    const anaY = xSol.map(ana[0]);
+    solTraces.push({x:xSol,y:anaY,type:'scatter',mode:'markers',marker:{color:cssVar('--ink'),size:3},name:ana[1]+' (exact)'});
+    let err=0, sc=1e-12; ySol.forEach((v,i)=>{ err=Math.max(err,Math.abs(v-anaY[i])); sc=Math.max(sc,Math.abs(anaY[i])); });
+    gfCheck = ` &nbsp;·&nbsp; <b>Check:</b> the Green's-function integral matches the exact solution \\(${ana[2]}\\) to ${(100*err/sc).toExponential(1)}% (Simpson, N = ${N}).`;
   }
   plotDark('plotGreenSolution', solTraces, null, 'x');
 
@@ -1657,7 +1703,7 @@ function renderGreen(){
     oscillator: `G(x,\\xi)=\\dfrac{\\sin[\\omega_0(x-\\xi)]}{\\omega_0}\\,H(x-\\xi)\\;\\text{— causal impulse response}`,
     custom: `\\text{custom }G(x,\\xi)\\text{ — no operator consistency enforced}`
   };
-  gfEls.formula.innerHTML = `<b>Master eqn:</b> \\(y(x)=\\displaystyle\\int_0^{${L.toFixed(1)}} G(x,\\xi)\\,f(\\xi)\\,d\\xi\\) &nbsp;·&nbsp; <b>Green's function:</b> \\(${kernelLabels[preset]}\\)`;
+  gfEls.formula.innerHTML = `<b>Master eqn:</b> \\(y(x)=\\displaystyle\\int_0^{${L.toFixed(1)}} G(x,\\xi)\\,f(\\xi)\\,d\\xi\\) &nbsp;·&nbsp; <b>Green's function:</b> \\(${kernelLabels[preset]}\\)${gfCheck}`;
   typeset(gfEls.formula);
 }
 
@@ -1707,6 +1753,7 @@ document.querySelectorAll('#cbModePill button').forEach(b=>{
     document.querySelectorAll('#cbModePill button').forEach(x=>x.classList.remove('active'));
     b.classList.add('active');
     cbMode = b.dataset.mode;
+    generateCustomTransform();
   });
 });
 document.getElementById('cbN').addEventListener('input', (e)=>{ document.getElementById('cbNVal').textContent = e.target.value; });
@@ -1718,8 +1765,6 @@ function generateCustomTransform(){
   const kreExpr = document.getElementById('cbKre').value;
   const kimExpr = document.getElementById('cbKim').value;
   const wxExpr = document.getElementById('cbWx').value;
-  const a = safeEval1(document.getElementById('cbA').value.replace(/x/g,'0'), 0) || parseFloat(document.getElementById('cbA').value);
-  const b = parseFloat(document.getElementById('cbB').value);
   const N = parseInt(document.getElementById('cbN').value);
   const sMin = parseFloat(document.getElementById('cbSmin').value);
   const sMax = parseFloat(document.getElementById('cbSmax').value);
