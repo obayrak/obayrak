@@ -19,6 +19,7 @@ window.MathJax = {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
 
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600&display=swap');
 :root{
   --bg-0:#060a12;
   --bg-1:#0a0f1c;
@@ -50,7 +51,6 @@ html[data-theme="day"]{
   --text:#241f14;
   --text-dim:#5c5540;
 }
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600&display=swap');
 
 *{box-sizing:border-box; margin:0; padding:0;}
 html{ font-size:18px; }
@@ -135,7 +135,7 @@ nav.main-tabs{
 
 /* ---------- Subtabs ---------- */
 nav.sub-tabs{
-  display:flex; gap:4px; padding:10px 24px; background:var(--bg-0);
+  display:flex; flex-wrap:wrap; gap:4px; padding:10px 24px; background:var(--bg-0);
   border-bottom:1px solid var(--line);
 }
 .sub-tab-btn{
@@ -161,9 +161,10 @@ main.workspace{
   padding:18px 24px 40px;
 }
 @media(max-width:980px){
-  main.workspace{ grid-template-columns:1fr; }
+  main.workspace{ grid-template-columns:minmax(0,1fr); }
 }
 
+.sidebar, .content{ min-width:0; }
 .sidebar{ display:flex; flex-direction:column; gap:14px; }
 .content{ display:flex; flex-direction:column; gap:14px; }
 
@@ -244,7 +245,12 @@ button.ui-btn.active-toggle{ background:var(--cyan); color:var(--bg-0); border-c
 /* ---------- Plots ---------- */
 .plot-box{ background:var(--bg-0); border:1px solid var(--line); border-radius:8px; padding:8px; }
 .plot-grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-@media(max-width:760px){ .plot-grid-2{ grid-template-columns:1fr; } }
+@media(max-width:760px){
+  .plot-grid-2{ grid-template-columns:minmax(0,1fr); }
+  main.workspace{ padding:14px 12px 32px; }
+  .theory-block{ overflow-wrap:anywhere; }
+  .theory-block p, .theory-block li, .notice{ overflow-x:auto; overflow-y:hidden; }
+}
 
 /* ---------- Notice ---------- */
 .notice{
@@ -277,13 +283,13 @@ main.workspace{
   padding:18px 24px 40px;
 }
 @media(max-width:980px){
-  main.workspace{ grid-template-columns:1fr; }
+  main.workspace{ grid-template-columns:minmax(0,1fr); }
 }
 
 /* When the sidebar has no cards (e.g. the standalone Theory tab),
    collapse to a single centered column instead of leaving a blank 340px gap */
 main.workspace:has(.sidebar:empty){
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0,1fr);
 }
 main.workspace:has(.sidebar:empty) .sidebar{
   display:none;
@@ -294,6 +300,7 @@ main.workspace:has(.sidebar:empty) .content{
   width: 100%;
 }
 
+.sidebar, .content{ min-width:0; }
 .sidebar{ display:flex; flex-direction:column; gap:14px; }
 .content{ display:flex; flex-direction:column; gap:14px; }
 
@@ -439,6 +446,17 @@ function simpsonIntegrate(yArr, dx){
   for(let i=1;i<N;i+=2) s += 4*yArr[i];
   for(let i=2;i<N;i+=2) s += 2*yArr[i];
   return (dx/3)*s;
+}
+
+// Simpson integration of f over consecutive segments [p0,p1],[p1,p2],… (n even intervals each).
+// Put a break point at every kink of f so that no Simpson panel straddles it.
+function segIntegrate(f, pts, n){
+  let s = 0;
+  for(let j=0;j<pts.length-1;j++){
+    const h=(pts[j+1]-pts[j])/n; if(!(h>0)) continue;
+    s += simpsonIntegrate(linspace(pts[j],pts[j+1],n+1).map(f), h);
+  }
+  return s;
 }
 
 function numericDerivative(yArr, dx){
@@ -649,8 +667,11 @@ const NumSolve = (function(){
   // symmetric potentials (chk.parity): shoot on the half line from x=0 with u'(0)=0 (even) or
   // u(0)=0 (odd) — this resolves even/odd doublets whose splitting is below double precision
   function sector(d, sec){ return sec ? Object.assign({}, d, {x0:0, left: sec==='even'?'neumann':'dirichlet'}) : d; }
+  // optional energy-dependent box (d.x1At): a deep, narrow level is not integrated through a huge
+  // forbidden region, where the step would be far too coarse for its decay length
+  function boxAt(d,E){ return d.x1At ? Object.assign({}, d, {x1:Math.min(d.x1, d.x1At(E))}) : d; }
   function residual(chk, d, E, method, N, sec){
-    d=sector(d,sec);
+    d=boxAt(sector(d,sec),E);
     const K=chk.K();
     const Q=x=>(chk.V(x)-E)/K;
     const jumps=(chk.jumps?chk.jumps():[]).map(j=>({x:j.x,s:j.s/K}));
@@ -666,13 +687,14 @@ const NumSolve = (function(){
   function boundLevels(chk, method, N){
     const d=chk.domain(), b=chk.bound();
     if(!b) return [];
+    N=Math.max(N, d.Nmin||0); // enough points per wavelength for wide boxes (small range parameters)
     const M=b.M||360, out=[];
     const lo=b.Emin, hi=b.Emax;
     const secs = chk.parity ? ['even','odd'] : [undefined];
     for(const sec of secs){
       // b.scan==='sqrt': E = hi − (hi−lo)(1−i/M)² — dense near threshold (Rydberg-like accumulation)
-      const Ei = b.scan==='sqrt' ? (i=>hi-(hi-lo)*Math.pow(1-i/M,2)) : (i=>lo+(hi-lo)*i/M);
-      let e0=lo, f0=residual(chk,d,e0,method,N,sec);
+      const Ei = b.Eof ? (i=>b.Eof(i/M)) : b.scan==='sqrt' ? (i=>hi-(hi-lo)*Math.pow(1-i/M,2)) : (i=>lo+(hi-lo)*i/M);
+      let e0=b.Eof?Ei(0):lo, f0=residual(chk,d,e0,method,N,sec);
       for(let i=1;i<=M;i++){
         const e=Ei(i), f=residual(chk,d,e,method,N,sec);
         if(isFinite(f0)&&isFinite(f)&&f0*f<0){
@@ -705,7 +727,7 @@ const NumSolve = (function(){
     return (l+h)/2;
   }
   function wavefunction(chk, E, method, N, sec){
-    const d=sector(chk.domain(),sec), K=chk.K();
+    const d=boxAt(sector(chk.domain(),sec),E), K=chk.K();
     const Q=x=>(chk.V(x)-E)/K;
     const jumps=(chk.jumps?chk.jumps():[]).map(j=>({x:j.x,s:j.s/K}));
     const [u0,up0]=startCond(chk,d,E,d.x0);
@@ -805,6 +827,38 @@ const NumSolve = (function(){
     const d1=ph(r1,xm), d2=ph(r2,x1);
     const dd2=d1+wrapPi(d2-d1);
     return 2*dd2-d1;
+  }
+
+  // ---------------- exact stationary scattering state on a full line ----------------
+  // Integrates −Kψ″+Vψ=Eψ (RK4) from the transmitted wave e^{ik_R x} at x=+X back to x=−X, then
+  // divides by the incident amplitude there: ψ → e^{ik_L x}+r e^{−ik_L x} (left), t e^{ik_R x} (right).
+  // xs must be ascending; X must lie where V has reached its constant asymptotes.
+  function scatterWave(V, K, E, X, xs){
+    X=Math.max(X, Math.abs(xs[0]), Math.abs(xs[xs.length-1]));
+    const kR=Math.sqrt((E-V(X))/K), kL=Math.sqrt((E-V(-X))/K);
+    let km=Math.max(kL,kR); for(let i=0;i<=400;i++) km=Math.max(km, Math.sqrt(Math.abs(E-V(-X+2*X*i/400))/K));
+    const hm=0.05/km, Q=x=>(V(x)-E)/K;
+    let x=X, y=[Math.cos(kR*X), Math.sin(kR*X), -kR*Math.sin(kR*X), kR*Math.cos(kR*X)];
+    function go(b){
+      const n=Math.ceil(Math.abs(b-x)/hm); if(!n) return;
+      const h=(b-x)/n, a=x;
+      for(let i=0;i<n;i++){
+        const x0=a+i*h, q0=Q(x0), qm=Q(x0+h/2), q1=Q(x0+h);
+        for(const c of [0,1]){
+          const u=y[c], p=y[c+2];
+          const k1=p, l1=q0*u, k2=p+h/2*l1, l2=qm*(u+h/2*k1), k3=p+h/2*l2, l3=qm*(u+h/2*k2), k4=p+h*l3, l4=q1*(u+h*k3);
+          y[c]=u+h/6*(k1+2*k2+2*k3+k4); y[c+2]=p+h/6*(l1+2*l2+2*l3+l4);
+        }
+      }
+      x=b;
+    }
+    const raw=new Array(xs.length);
+    for(let i=xs.length-1;i>=0;i--){ go(xs[i]); raw[i]=[y[0],y[1]]; }
+    go(-X);
+    // A = (ψ + ψ′/(ik_L))/2 · e^{+ik_L X}
+    const ar=(y[0]+y[3]/kL)/2, ai=(y[1]-y[2]/kL)/2, c=Math.cos(kL*X), s=Math.sin(kL*X);
+    const Ar=ar*c-ai*s, Ai=ar*s+ai*c, d=Ar*Ar+Ai*Ai;
+    return { psi:raw.map(([p,q])=>({re:(p*Ar+q*Ai)/d, im:(q*Ar-p*Ai)/d})), t:{re:Ar/d, im:-Ai/d}, T:kR/kL/d };
   }
 
   function wrapPi(d){ // fold into (-π/2, π/2]
@@ -924,7 +978,7 @@ const NumSolve = (function(){
   // Frobenius start u = r^p (1 + c1 r),  c1 = -g/(2p) for  u'' = (p(p-1)/r² - g/r - …) u
   function frob(p,g){ return (E,x)=>{ const c1=-g/(2*p); return [Math.pow(x,p)*(1+c1*x), p*Math.pow(x,p-1)+c1*(p+1)*Math.pow(x,p)]; }; }
 
-  return { cgamma, argGamma, wallPoint, frob, f01, wsHyp, integrate, boundLevels, refine, wavefunction, transmission, phaseShift, wrapPi, besselJ };
+  return { cgamma, argGamma, wallPoint, frob, f01, wsHyp, integrate, boundLevels, refine, wavefunction, transmission, phaseShift, scatterWave, wrapPi, besselJ };
 })();
 
 /* =========================================================================
@@ -933,7 +987,8 @@ const NumSolve = (function(){
 const NumCheckUI = (function(){
   const ui = { N: 2000, running:false, sel:0 };
 
-  function pairLevels(an, num){
+  function pairLevels(an, num, byOrder){
+    if(byOrder) return an.map((a,i)=>num[i]||null); // approximate model: k-th level ↔ k-th level
     // nearest-energy pairing; each numeric root used at most once
     const used=new Set();
     return an.map(a=>{
@@ -1029,9 +1084,10 @@ const NumCheckUI = (function(){
       } else {
         html='<div class="spectrum-table-wrap"><table class="spectrum-table nc-table"><thead><tr><th>state</th><th>Analytic ('+U.E+')</th><th>RK4</th><th>Numerov</th><th>|RK4−An|</th><th>|Num−An|</th></tr></thead><tbody>';
         const sc=Math.max(...res.bound.an.map(a=>Math.abs(a.E)),1e-12);
+        const miss=res.bound.apx?'<span class="nc-ok">not bound</span>':'<span class="nc-bad">none</span>';
         res.bound.an.forEach((a,i)=>{
           const r=res.bound.rkP[i], n=res.bound.nuP[i];
-          html+=`<tr><td>${a.label}</td><td>${fE(a.E)}</td><td>${r?fE(r.E):'<span class="nc-bad">none</span>'}</td><td>${n?fE(n.E):'<span class="nc-bad">none</span>'}</td>${errCell(r&&r.E,a.E,sc)}${errCell(n&&n.E,a.E,sc)}</tr>`;
+          html+=`<tr><td>${a.label}</td><td>${fE(a.E)}</td><td>${r?fE(r.E):miss}</td><td>${n?fE(n.E):miss}</td>${errCell(r&&r.E,a.E,sc)}${errCell(n&&n.E,a.E,sc)}</tr>`;
         });
         const usedR=new Set(res.bound.rkP.filter(Boolean));
         res.bound.rk.filter(q=>!usedR.has(q)).forEach(q=>{
@@ -1058,7 +1114,7 @@ const NumCheckUI = (function(){
       const tr=[{x:res.conv.Ns,y:res.conv.rk,type:'scatter',mode:'lines+markers',name:'RK4'},
                 {x:res.conv.Ns,y:res.conv.nu,type:'scatter',mode:'lines+markers',name:'Numerov'},
                 {x:res.conv.Ns,y:res.conv.Ns.map(n=>res.conv.ref*Math.pow(res.conv.Ns[0]/n,4)),type:'scatter',mode:'lines',name:'∝ N⁻⁴ guide',line:{dash:'dot',color:'#8ea3c4'}}];
-      Plotly.react('nc_conv',tr,mkLayout({title:{text:`|E₀(N) − E₀(analytic)|  — fitted slopes RK4 ${isFinite(res.conv.slopeRk)?fmt(res.conv.slopeRk,2):'— (round-off)'}, Numerov ${isFinite(res.conv.slopeNu)?fmt(res.conv.slopeNu,2):'— (round-off)'}`,font:{size:11}},
+      Plotly.react('nc_conv',tr,mkLayout({title:{text:`|E₀(N) − E₀(${res.conv.apx?'RK4, N=32000':'analytic'})|  — fitted slopes RK4 ${isFinite(res.conv.slopeRk)?fmt(res.conv.slopeRk,2):'— (round-off)'}, Numerov ${isFinite(res.conv.slopeNu)?fmt(res.conv.slopeNu,2):'— (round-off)'}`,font:{size:11}},
         xaxis:{title:'grid points N',type:'log'},yaxis:{title:'|ΔE| ('+U.E+')',type:'log'}}),PLOT_CONFIG);
     } else Plotly.react('nc_conv',[],mkLayout({title:{text:'Convergence study needs a bound state',font:{size:12}}}),PLOT_CONFIG);
 
@@ -1085,8 +1141,14 @@ const NumCheckUI = (function(){
       const sc=Math.max(...res.bound.an.map(a=>Math.abs(a.E)),1e-12);
       const errs=res.bound.an.map((a,i)=>res.bound.nuP[i]?Math.abs(res.bound.nuP[i].E-a.E)/Math.max(1e-12,Math.abs(a.E),1e-3*sc):Infinity);
       const worst=Math.max(...errs);
+      if(res.bound.apx){
+        const f=errs.filter(isFinite);
+        items.push(['Levels found (true centrifugal term)', `${res.bound.rk.length} (RK4), ${res.bound.nu.length} (Numerov); ${res.bound.apx} model: ${res.bound.an.length}`, null]);
+        items.push([res.bound.apx+' approximation error, largest relative ΔE', f.length?Math.max(...f).toExponential(2):'—', null]);
+      } else {
       items.push(['Bound levels matched', `${res.bound.rkP.filter(Boolean).length}/${res.bound.an.length} (RK4), ${res.bound.nuP.filter(Boolean).length}/${res.bound.an.length} (Numerov)`, worst<1e-3]);
       items.push(['Worst relative ΔE (Numerov)', isFinite(worst)?worst.toExponential(2):'unmatched level', worst<1e-3]);
+      }
       const extra=res.bound.rk.length-res.bound.rkP.filter(Boolean).length;
       if(extra>0) items.push(['Extra numerical roots', String(extra)+' (analytic list incomplete?)', false]);
     }
@@ -1107,8 +1169,8 @@ const NumCheckUI = (function(){
     const b=chk.bound?chk.bound():null;
     if(b){
       const rk=NumSolve.boundLevels(chk,'rk4',N), nu=NumSolve.boundLevels(chk,'numerov',N);
-      const an=b.levels||[];
-      out.bound={an, rk, nu, rkP:pairLevels(an,rk), nuP:pairLevels(an,nu)};
+      const an=b.levels||[], apx=chk.approx?chk.approx():null;
+      out.bound={an, rk, nu, rkP:pairLevels(an,rk,!!apx), nuP:pairLevels(an,nu,!!apx), apx};
       if(full && rk.length){
         const E0=out.bound.rkP[0]?out.bound.rkP[0].E:rk[0].E;
         const r0=out.bound.rkP[0]||rk[0], n0=out.bound.nuP[0]||nu[0]||r0;
@@ -1121,7 +1183,7 @@ const NumCheckUI = (function(){
         }
       }
       if(full && an.length && out.bound.rkP[0]){
-        const br=out.bound.rkP[0].br, Ns=[250,500,1000,2000,4000,8000], Eref=an[0].E;
+        const br=out.bound.rkP[0].br, Ns=[250,500,1000,2000,4000,8000], Eref=apx?NumSolve.refine(chk,br,'rk4',32000):an[0].E;
         const erk=[], enu=[];
         Ns.forEach(n=>{ erk.push(Math.abs(NumSolve.refine(chk,br,'rk4',n)-Eref)+1e-16); enu.push(Math.abs(NumSolve.refine(chk,br,'numerov',n)-Eref)+1e-16); });
         // least-squares slope of log|ΔE| vs log N over points above the round-off floor
@@ -1133,7 +1195,7 @@ const NumCheckUI = (function(){
           P=P.slice(-3); if(P.length<2) return NaN;
           const mx=P.reduce((t,p)=>t+p[0],0)/P.length, my=P.reduce((t,p)=>t+p[1],0)/P.length;
           let sxy=0,sxx=0; P.forEach(p=>{sxy+=(p[0]-mx)*(p[1]-my); sxx+=(p[0]-mx)**2;}); return sxy/sxx; };
-        out.conv={Ns, rk:erk, nu:enu, ref:Math.max(erk[0],enu[0]), slopeRk:slope(erk), slopeNu:slope(enu)};
+        out.conv={Ns, rk:erk, nu:enu, apx, ref:Math.max(erk[0],enu[0]), slopeRk:slope(erk), slopeNu:slope(enu)};
       }
     }
     const s=chk.scatter?chk.scatter():null;
@@ -4694,6 +4756,13 @@ const DeltaPotential = (function(){
     return Math.sqrt(k) * Math.exp(-k*Math.abs(x));
   }
 
+  // plotting grid that contains the kink x=0 and resolves the decay length 1/kappa around it
+  function cuspGrid(xmax,k){
+    const c = Math.min(xmax, 6/k), fine = linspace(-c,c,401);
+    if(xmax <= c*(1+1e-9)) return fine;
+    return [...linspace(-xmax,-c,60).slice(0,-1), ...fine, ...linspace(c,xmax,60).slice(1)];
+  }
+
   // beta = alpha/(2K) — same symbol as kappa, used generally (can be negative)
   function computeScatter(E,alpha){
     const k = Math.sqrt(E/K_CONST);
@@ -4998,8 +5067,7 @@ const DeltaPotential = (function(){
   function renderProbAnim(){
     const alpha = state.alpha;
     const k = kappaOf(alpha);
-    const xmax = 6/k;
-    const xs = linspace(-xmax, xmax, 400);
+    const xs = cuspGrid(6/k, k);
     const E0 = E0Of(alpha);
     const omegaRad = E0/HBAR_EVFS;
     const ys = xs.map(x=>psiBound(alpha,x));
@@ -5028,7 +5096,7 @@ const DeltaPotential = (function(){
     const bound = hasBoundState(alpha);
     const k = bound ? kappaOf(alpha) : Math.max(kappaOf(Math.abs(alpha)||1),0.5);
     const xmax = Math.max(6/k, 2);
-    const xs = linspace(-xmax, xmax, 500);
+    const xs = cuspGrid(xmax, k);
 
     Plotly.react('dp_plotV', [ deltaSpikeTrace(alpha, xmax) ],
       mkLayout({ title:{text:'Potential V(x) = −αδ(x)  (schematic — true δ is infinitely narrow/tall)', font:{size:12}},
@@ -5063,11 +5131,11 @@ const DeltaPotential = (function(){
   }
 
   function renderObservables(alpha, k, E0, xs){
-    const dx = xs[1]-xs[0];
-    const psiVals = xs.map(x=>psiBound(alpha,x));
-    const norm = simpsonIntegrate(psiVals.map(v=>v*v), dx);
+    // integrate the two sides of the kink separately, on a range set by the decay length
+    const brk = [-14/k, 0, 14/k];
+    const norm = segIntegrate(x=>psiBound(alpha,x)**2, brk, 1000);
     const x2Analytic = 1/(2*k*k);
-    const x2Numeric = simpsonIntegrate(xs.map((x,i)=>x*x*psiVals[i]*psiVals[i]), dx);
+    const x2Numeric = segIntegrate(x=>x*x*psiBound(alpha,x)**2, brk, 1000);
     const dxu = 1/(Math.sqrt(2)*k);
     const p2v = HBAR_EVFS*HBAR_EVFS*k*k;
     const dpu = HBAR_EVFS*k;
@@ -5367,22 +5435,30 @@ const DoubleDeltaPotential = (function(){
     return states;
   }
 
+  // scaled so that |ψ(±a)| = 1: only decaying exponentials appear, so large κa cannot overflow
   function psiBoundRaw(s,a,x){
-    const k = s.kappa;
-    if(s.parity==='even'){
-      if(Math.abs(x)<=a) return Math.cosh(k*x);
-      return Math.cosh(k*a)*Math.exp(-k*(Math.abs(x)-a));
-    } else {
-      if(Math.abs(x)<=a) return Math.sinh(k*x);
-      return Math.sign(x)*Math.sinh(k*a)*Math.exp(-k*(Math.abs(x)-a));
-    }
+    const k = s.kappa, ax = Math.abs(x), sg = s.parity==='even' ? 1 : -1;
+    const side = s.parity==='even' ? 1 : Math.sign(x);
+    if(ax>=a) return side*Math.exp(-k*(ax-a));
+    return side*(Math.exp(-k*(a-ax)) + sg*Math.exp(-k*(a+ax)))/(1+sg*Math.exp(-2*k*a));
+  }
+  // integration break points: both kinks x=±a, plus the decay length on each side of them
+  function kinkBreaks(s,a){
+    const L = 14/s.kappa, c = Math.min(L,a);
+    return [-a-L, -a, -a+c, a-c, a, a+L].filter((v,i,A)=>i===0||v>A[i-1]);
+  }
+  // plotting grid containing the kinks and resolving 1/κ around them
+  function kinkGrid(s,a,xmax){
+    const c = Math.min(6/s.kappa, a), p = [-xmax, -a-c, -a, -a+c, a-c, a, a+c, xmax];
+    let g = [-xmax];
+    for(let i=1;i<p.length;i++) if(p[i]>g[g.length-1]+1e-12) g = g.concat(linspace(g[g.length-1],p[i],81).slice(1));
+    return g;
   }
   function normConst(s,a){
-    const xmax = a + 6/s.kappa;
-    const xs = linspace(-xmax,xmax,4001);
-    const dx = xs[1]-xs[0];
-    const integ = simpsonIntegrate(xs.map(x=>psiBoundRaw(s,a,x)**2), dx);
-    return 1/Math.sqrt(integ);
+    if(s._nc && s._nca===a) return s._nc;
+    s._nca = a;
+    s._nc = 1/Math.sqrt(segIntegrate(x=>psiBoundRaw(s,a,x)**2, kinkBreaks(s,a), 600));
+    return s._nc;
   }
   function psiBound(s,a,x){ return normConst(s,a)*psiBoundRaw(s,a,x); }
 
@@ -5804,7 +5880,7 @@ const DoubleDeltaPotential = (function(){
     clampN(states);
     const s = states[state.n-1];
     const xmax = state.a + 6/s.kappa;
-    const xs = linspace(-xmax,xmax,400);
+    const xs = kinkGrid(s,state.a,xmax);
     const ys = xs.map(x=>psiBound(s,state.a,x));
     const omegaRad = s.E/HBAR_EVFS;
     const density = ys.map(y=>y*y);
@@ -5875,20 +5951,15 @@ const DoubleDeltaPotential = (function(){
 
   function renderObservables(states, idx, a){
     const s = states[idx];
-    const xmax = a + 8/s.kappa;
-    const xs = linspace(-xmax,xmax,3001);
-    const dx = xs[1]-xs[0];
-    const psiVals = xs.map(x=>psiBound(s,a,x));
-    const norm = simpsonIntegrate(psiVals.map(v=>v*v), dx);
-    const x2 = simpsonIntegrate(xs.map((x,i)=>x*x*psiVals[i]*psiVals[i]), dx);
+    const dens = x=>psiBound(s,a,x)**2, brk = kinkBreaks(s,a);
+    const norm = segIntegrate(dens, brk, 1000);
+    const x2 = segIntegrate(x=>x*x*dens(x), brk, 1000);
     const dxu = Math.sqrt(Math.max(0,x2));
-    const dpsi = numericDerivative(psiVals, dx);
-    const p2v = simpsonIntegrate(dpsi.map(d=>d*d), dx) * (HBAR_EVFS*HBAR_EVFS);
+    // K∫ψ'² = E − ⟨V⟩ = E + α[ψ(a)²+ψ(−a)²]  (exact; no numerical derivative across the kinks)
+    const p2v = (s.E + state.alpha*(dens(a)+dens(-a)))/K_CONST * (HBAR_EVFS*HBAR_EVFS);
     const dpu = Math.sqrt(Math.max(0,p2v));
     const uncertainty = dxu*dpu;
-    const idxInner = xs.findIndex(x=>x>=-a);
-    const idxInnerEnd = xs.findIndex(x=>x>=a);
-    const Pinside = simpsonIntegrate(psiVals.slice(idxInner,idxInnerEnd+1).map(v=>v*v), dx);
+    const Pinside = segIntegrate(dens, brk.filter(v=>v>=-a&&v<=a), 1000);
     const Poutside = Math.max(0,1-Pinside);
 
     const other = states.length===2 ? states[1-idx] : null;
@@ -6071,7 +6142,7 @@ const DoubleDeltaPotential = (function(){
       if(!ss.length) return {levels:[], Emin:-4*Math.max(1,state.alpha*state.alpha/(K_CONST)), Emax:-1e-6, M:200};
       return {levels:ss.map((s,i)=>({n:i,s,label:s.parity,E:s.E})), Emin:1.3*ss[0].E, Emax:-1e-7, M:400}; },
     psi:(lv,x)=>psiBoundRaw(lv.s,state.a,x),
-    scatter:()=>({kind:'T', Es:linspace(0.05,20,40), analytic:E=>computeScatter(E,state.alpha,state.a).T}),
+    scatter:()=>({kind:'T', ppw:90, Es:linspace(0.05,20,40), analytic:E=>computeScatter(E,state.alpha,state.a).T}),
     note:'Both spikes are exact derivative jumps. Bound states are shot on the half line with u′(0)=0 (even) or u(0)=0 (odd), so even/odd doublets are resolved even when their splitting ∝ e^{−2κa} is far below double precision on the full line; the transfer-matrix T(E) is tested independently.'
   };
 
@@ -6452,7 +6523,7 @@ const InvertedHarmonicOscillator = (function(){
   // ================= BOUND STATES TAB =================
   function sidebarControlsBound(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('iho_b', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
+    wrap.appendChild(orientationControl('iho_b', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
     wrap.appendChild(buildSlider('iho_b_m','Mass  m', 0.2, 4, 0.1, state.m, ' ×μ'));
     wrap.appendChild(buildSlider('iho_b_w','Angular frequency  ω', 0.2, 4, 0.1, state.omega, ' fs⁻¹'));
     if(state.orientation==='well'){
@@ -6655,7 +6726,7 @@ const InvertedHarmonicOscillator = (function(){
   // ================= QUASI-BOUND STATES TAB =================
   function sidebarControlsQuasi(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('iho_q', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
+    wrap.appendChild(orientationControl('iho_q', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
     wrap.appendChild(buildSlider('iho_q_m','Mass  m', 0.2, 4, 0.1, state.m, ' ×μ'));
     wrap.appendChild(buildSlider('iho_q_w','Angular frequency  ω', 0.2, 4, 0.1, state.omega, ' fs⁻¹'));
     if(state.orientation==='barrier'){
@@ -6759,7 +6830,7 @@ const InvertedHarmonicOscillator = (function(){
   // ================= SCATTERING TAB =================
   function sidebarControlsScatter(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('iho_s', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
+    wrap.appendChild(orientationControl('iho_s', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
     wrap.appendChild(buildSlider('iho_s_w','Angular frequency  ω', 0.2, 4, 0.1, state.omega, ' fs⁻¹'));
     if(state.orientation==='barrier'){
       wrap.appendChild(buildSlider('iho_s_E','Incident energy  E  (any sign)', -20, 20, 0.1, state.Escatt, ' eV'));
@@ -8373,11 +8444,11 @@ const MorsePotential = (function(){
     V:x=>Vmorse(state.De,state.a,x),
     domain:()=>{ const De=state.De,a=state.a, nm=nMaxBound(De,a);
       const kl = nm>=0 ? Math.sqrt(Math.max(1e-6,-Emorse(De,a,nm))/K_CONST) : 1;
-      return {x0:NumSolve.wallPoint(x=>Vmorse(De,a,x),0,-20/a,40*De+50), x1:Math.max(40/a,14/kl), left:'dirichlet', right:'decay', VL:0, VR:0}; },
+      return {x0:NumSolve.wallPoint(x=>Vmorse(De,a,x),0,-20/a,40*De+50), x1:Math.max(40/a,14/kl), left:'dirichlet', right:'decay', VL:0, VR:0, Nmin:Math.ceil(8*Math.max(40/a,14/kl)*Math.sqrt(De/K_CONST))}; },
     bound:()=>{ const De=state.De,a=state.a, nm=nMaxBound(De,a); const lv=[]; for(let n=0;n<=nm;n++) lv.push({n,label:'n='+n,E:Emorse(De,a,n)});
       return {levels:lv, Emin:-De*(1-1e-9), Emax:-1e-8, M:600}; },
     psi:(lv,x)=>psiRaw(lv.n,state.De,state.a,x),
-    scatter:()=>({kind:'phase', ppw:30, x1:40/state.a, offset:-Math.PI/2, Es:linspace(0.3,20,20),
+    scatter:()=>({kind:'phase', ppw:50, x1:40/state.a, offset:-Math.PI/2, Es:linspace(0.3,20,20),
       analytic:E=>computeScatter(E,state.De,state.a).delta}),
     note:'The repulsive wall is cut where V = 40D_e (ψ there ~ e^{−∫κ} ≪ 10⁻¹⁰). The reflection phase is compared with r = e^{2iδ}: ψ ∝ e^{−ikx}+r e^{ikx} ∝ cos(kx+δ).'
   };
@@ -9089,8 +9160,11 @@ const KratzerPotential = (function(){
     return isFinite(val) ? val : 0;
   }
   function rMaxFor(nr,l,De,re){
+    // outer classical turning point (N+√(N²−Λ(Λ+1)))/κ plus a tail; the former re·(3N²+15) was far
+    // too large for deep/wide wells, so u(r) fell between the grid points
     const Lambda=LambdaOf(De,re,l), N=Nof(nr,Lambda), kappa=kappaOf(De,re,l,nr);
-    return Math.max(re*(3*N*N+15), 25/kappa);
+    const rt=(N+Math.sqrt(Math.max(0,N*N-Lambda*(Lambda+1))))/kappa;
+    return 1.15*rt + (10+2*Math.sqrt(N))/kappa;
   }
   function normalizedU(nr,l,De,re,xs){
     const raw = xs.map(r=>uRaw(nr,l,De,re,r));
@@ -9380,7 +9454,7 @@ const KratzerPotential = (function(){
   function renderBound(){
     const De=state.De, re=state.re, l=state.l, nr=state.nr;
     const E = Enr(De,re,l,nr);
-    const rmax = rMaxFor(nr,l,De,re);
+    const rmax = rMaxFor(state.showMulti?4:nr,l,De,re);
     const rs = linspace(1e-6, rmax, 600);
 
     Plotly.react('kp_b_plotV', [
@@ -9417,7 +9491,7 @@ const KratzerPotential = (function(){
     Plotly.react('kp_b_plotLevels', levelTraces, mkLayout({ title:{text:'Energy Levels (infinite tower, accumulating at E=0)', font:{size:12}},
       yaxis:{title:'E (eV)'}, xaxis:{ range:[-0.2,1.2], showticklabels:false } }), PLOT_CONFIG);
 
-    renderObservables(De,re,l,nr,rs);
+    renderObservables(De,re,l,nr,linspace(1e-6, rMaxFor(nr,l,De,re), 6001));
   }
 
   function renderObservables(De,re,l,nr,rs){
@@ -9624,7 +9698,7 @@ const KratzerPotential = (function(){
     bound:()=>{ const {De,re,l}=state, lv=[]; for(let nr=0;nr<=4;nr++) lv.push({nr,label:'n_r='+nr,E:Enr(De,re,l,nr)});
       return {levels:lv, Emin:1.2*Enr(De,re,l,0), Emax:0.5*(Enr(De,re,l,4)+Enr(De,re,l,5)), M:240, scan:'sqrt'}; },
     psi:(lv,r)=>uRaw(lv.nr,state.l,state.De,state.re,r),
-    scatter:()=>({kind:'phase', ppw:80, extrap:true, x1:E=>Math.max(20,60/Math.sqrt(E)), L:state.l,
+    scatter:()=>({kind:'phase', ppw:80, extrap:true, x1:E=>Math.max(40,600/E), L:state.l,
       eta:E=>etaOf(E,state.De,state.re,Math.sqrt(E/K_CONST)), Es:linspace(1,30,16),
       analytic:E=>{ const sc=computeScatterKratzer(E,state.De,state.re,state.l); return sc.sigma+(state.l-sc.Lambda)*Math.PI/2; }}),
     note:'Uses l from the Bound States tab. The physical phase shift relative to the free l-wave is σ_Λ + (l−Λ)π/2 (Λ non-integer), which is what is compared here.'
@@ -10278,7 +10352,7 @@ const InvertedKratzerPotential = (function(){
       return {levels:[], Emin:-3*state.De, Emax:-1e-5, M:300}; },
     boundNote:'Supercritical (β > l(l+1)+¼): the regular boundary condition does not exist (“fall to the centre”), so no unique bound-state problem can be integrated. Raise l or lower D_e·r_e² to enter the subcritical regime.',
     scatter:()=>{ const L=LambdaOf(state.l,state.De,state.re); if(L.supercritical) return null;
-      return {kind:'phase', ppw:48, extrap:true, x1:60, L:state.l, eta:E=>state.De*state.re/(K_CONST*Math.sqrt(E/K_CONST)), Es:linspace(1,30,16),
+      return {kind:'phase', ppw:90, extrap:true, x1:E=>Math.max(60,600/E), L:state.l, eta:E=>state.De*state.re/(K_CONST*Math.sqrt(E/K_CONST)), Es:linspace(1,30,16),
         analytic:E=>{ const sc=computeScatter(E,state.l,state.De,state.re); return sc.sigma+(state.l-sc.Lambda.re)*Math.PI/2; }}; },
     scatterNote:'Supercritical: phase shift depends on an arbitrary self-adjoint extension — no unique check.',
     note:'Uses l from the Bound States tab. Subcritical regime only: confirms (i) no bound states with the regular boundary condition and (ii) the repulsive-tail Coulomb phase σ = arg Γ(Λ+1+iη).'
@@ -10949,15 +11023,20 @@ const HulthenPotential = (function(){
     V:r=>Vhulthen(state.V0,state.delta,r)+state.l*(state.l+1)*K_CONST/(r*r),
     start:(E,x)=>NumSolve.frob(state.l+1, state.V0/(state.delta*K_CONST))(E,x),
     domain:()=>{ const {V0,delta,l}=state, nm=nMaxBound(V0,delta,l);
-      const kl = nm>=0 ? Math.max(1e-3,kappaOf(V0,delta,l,nm)) : 1; return {x0:1e-6/delta, x1:Math.min(400, 16/kl+12/delta), left:'origin', right:'dirichlet'}; },
+      const kl = nm>=0 ? Math.max(1e-3,kappaOf(V0,delta,l,nm)) : 1; return {x0:1e-6/delta, x1:Math.min(400, 16/kl+12/delta), left:'origin', right:'dirichlet',
+        x1At:E=>1.3*Math.log(1+V0/Math.abs(E))/delta + 18*Math.sqrt(K_CONST/Math.abs(E))}; },
+    approx: ()=>state.l>0 ? 'Greene–Aldrich' : null,
     bound:()=>{ const {V0,delta,l}=state, nm=nMaxBound(V0,delta,l), lv=[];
+      // scan uniformly in the effective quantum number N, i.e. with ≥12 energies per level
+      const Nt=Math.sqrt(betaOf(V0,delta)), N0=0.6*(l+1);
+      const Eof=nm>=0 ? (t=>{ const N=N0+(Nt-N0)*t, k=delta*(Nt*Nt/(2*N)-N/2); return -Math.max(1e-6,K_CONST*k*k); }) : null;
       for(let nr=0;nr<=nm;nr++) lv.push({nr,label:'n_r='+nr+(l>0?' (GA approx.)':''),E:Enr(V0,delta,l,nr)});
-      return {levels:lv, Emin:nm>=0?1.4*Enr(V0,delta,l,0)-0.1:-V0, Emax:-1e-6, M:260, scan:'sqrt'}; },
+      return {levels:lv, Emin:nm>=0?1.4*Enr(V0,delta,l,0)-0.1:-V0, Emax:-1e-6, M:Math.max(260,12*Math.ceil(Nt)), scan:'sqrt', Eof}; },
     psi:(lv,r)=>uRaw(lv.nr,state.l,state.V0,state.delta,r),
-    scatter:()=>{ if(state.l!==0) return null; return {kind:'phase', ppw:30, x1:22/state.delta, L:0, Es:linspace(0.3,25,13),
+    scatter:()=>{ if(state.l!==0) return null; return {kind:'phase', ppw:45, x1:22/state.delta, L:0, Es:linspace(0.3,25,13),
       analytic:E=>computeScatterHulthen(E,state.V0,state.delta,0).sigma}; },
     scatterNote:'Phase check only for l = 0 (for l ≥ 1 the analytic phase belongs to the Greene–Aldrich model potential, not to the true centrifugal one).',
-    note:'For l = 0 the analytic spectrum is exact. For l ≥ 1 the numerical columns solve the TRUE centrifugal problem l(l+1)K/r², so the deviation shown is the size of the Greene–Aldrich approximation error itself.'
+    note:'For l = 0 the analytic spectrum is exact. For l ≥ 1 the numerical columns solve the TRUE centrifugal problem l(l+1)K/r², so the deviation shown is the size of the Greene–Aldrich approximation error itself (levels are paired by n_r). “not bound” means that the approximation predicts a weakly bound level that the true problem does not have.'
   };
 
   return { check: CHECK, _state: state,
@@ -11126,17 +11205,6 @@ const PoschlTellerPotential = (function(){
     const S = Cx(Math.cos(2*delta), Math.sin(2*delta));
     return { k, kt, Lam, T, R, delta, S };
   }
-  // schematic full-line scattering wavefunction, built from the exact T,R and
-  // the Gamma-derived phase delta (canonical convention t=sqrt(T)e^{i*delta},
-  // r=i*sqrt(R)e^{i*delta} — guarantees |t|^2+|r|^2=1 by construction)
-  function psiScatterSchematic(x,sc){
-    const k=sc.k;
-    const t = Cx(Math.sqrt(sc.T)*Math.cos(sc.delta), Math.sqrt(sc.T)*Math.sin(sc.delta));
-    const r = cMul(Cx(0,1), Cx(Math.sqrt(sc.R)*Math.cos(sc.delta), Math.sqrt(sc.R)*Math.sin(sc.delta)));
-    if(x<0) return cAdd(Cx(Math.cos(k*x),Math.sin(k*x)), cMul(r,Cx(Math.cos(-k*x),Math.sin(-k*x))));
-    return cMul(t, Cx(Math.cos(k*x),Math.sin(k*x)));
-  }
-
   /* =========================== THEORY TEXT =========================== */
   const theoryBound = `
     <div class="theory-block">
@@ -11261,7 +11329,7 @@ const PoschlTellerPotential = (function(){
   /* =========================== BOUND STATES TAB =========================== */
   function sidebarControlsBound(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('pt_b', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
+    wrap.appendChild(orientationControl('pt_b', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
     wrap.appendChild(buildSlider('pt_b_V0','Depth  V₀', 0.5, 25, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('pt_b_a','Range parameter  α', 0.5, 8, 0.05, state.alpha, ' nm⁻¹'));
     if(state.orientation==='well'){
@@ -11470,7 +11538,7 @@ const PoschlTellerPotential = (function(){
   /* =========================== QUASI-BOUND STATES TAB =========================== */
   function sidebarControlsQuasi(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('pt_q', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
+    wrap.appendChild(orientationControl('pt_q', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
     wrap.appendChild(buildSlider('pt_q_V0','Depth  V₀', 0.5, 25, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('pt_q_a','Range parameter  α', 0.5, 8, 0.05, state.alpha, ' nm⁻¹'));
     return wrap;
@@ -11509,7 +11577,7 @@ const PoschlTellerPotential = (function(){
   /* =========================== SCATTERING TAB =========================== */
   function sidebarControlsScatter(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('pt_s', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
+    wrap.appendChild(orientationControl('pt_s', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
     wrap.appendChild(buildSlider('pt_s_V0','Depth  V₀', 0.5, 25, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('pt_s_a','Range parameter  α', 0.5, 8, 0.05, state.alpha, ' nm⁻¹'));
     wrap.appendChild(buildSlider('pt_s_E','Incident energy  E', 0.05, 25, 0.05, state.Escatt, ' eV'));
@@ -11555,17 +11623,17 @@ const PoschlTellerPotential = (function(){
       yaxis:{title:'probability', range:[-0.05,1.05]}, xaxis:{title:'E (eV)'} }), PLOT_CONFIG);
 
     const xmax = Math.max(6/alpha, 3/sc.k);
-    const xs = linspace(-xmax,xmax,400);
+    const xs = linspace(-xmax,xmax,1201);
     Plotly.react('pt_s_V', [
       { x:xs, y:xs.map(x=>Vpt(V0,alpha,orientation,x)), type:'scatter', mode:'lines', line:{color:'#e05a5a', width:2}, name:'V(x)' },
       { x:xs, y:xs.map(()=>E), type:'scatter', mode:'lines', line:{color:'#e0b040', width:1.5, dash:'dash'}, name:`E=${fmt(E,3)} eV` }
     ], mkLayout({ title:{text:'Potential with incident energy', font:{size:12}}, yaxis:{title:'V, E (eV)'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
 
-    const psiC = xs.map(x=>psiScatterSchematic(x,sc));
+    const psiC = NumSolve.scatterWave(x=>Vpt(V0,alpha,orientation,x), K_CONST, E, 14/alpha, xs).psi;
     Plotly.react('pt_s_psi', [
       { x:xs, y:psiC.map(c=>c.re), type:'scatter', mode:'lines', line:{color:'#4fd8e0', width:2}, name:'Re[ψ(x)]' },
       { x:xs, y:psiC.map(c=>c.im), type:'scatter', mode:'lines', line:{color:'#8e6fe0', width:1.5, dash:'dot'}, name:'Im[ψ(x)]' }
-    ], mkLayout({ title:{text:'Scattering Wavefunction (schematic, built from exact T,R,δ)', font:{size:11}}, yaxis:{title:'ψ'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
+    ], mkLayout({ title:{text:'Scattering Wavefunction ψ(x) — exact, wave incident from the left', font:{size:11}}, yaxis:{title:'ψ'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
 
     Plotly.react('pt_s_prob', [
       { x:xs, y:psiC.map(c=>cAbs2(c)), type:'scatter', mode:'lines', line:{color:'#f0c869', width:2}, fill:'tozeroy', fillcolor:'rgba(240,200,105,0.12)', name:'|ψ(x)|²' }
@@ -11617,7 +11685,7 @@ const PoschlTellerPotential = (function(){
     const CHECK = {
     units:{E:'eV',x:'nm'}, K:()=>K_CONST,
     V:x=>Vpt(state.V0,state.alpha,state.orientation,x),
-    domain:()=>({x0:-25/state.alpha, x1:25/state.alpha, left:'decay', right:'decay', VL:0, VR:0}),
+    domain:()=>({x0:-25/state.alpha, x1:25/state.alpha, left:'decay', right:'decay', VL:0, VR:0, Nmin:Math.ceil(400*Math.sqrt(state.V0/K_CONST)/state.alpha)}),
     bound:()=>{ if(state.orientation!=='well') return null; const nm=nMaxBound(state.V0,state.alpha), lv=[];
       for(let n=0;n<=nm;n++) lv.push({n,label:'n='+n,E:Enr(state.V0,state.alpha,n)});
       return {levels:lv, Emin:-state.V0*(1-1e-9), Emax:-1e-8, M:500}; },
@@ -12602,14 +12670,6 @@ const RosenMorsePotential = (function(){
     const deltaT = Math.atan2(t.im,t.re);
     return { kL,kR,kappaL,kappaR,lambda,p,q,C1,C2,t,r,T,R,deltaT };
   }
-  // schematic full-line wavefunction, built from exact t,r,k_L,k_R (same
-  // "canonical-phase reconstruction" convention used elsewhere in this app
-  // for asymmetric scattering plots)
-  function psiScatterSchematic(x,sc){
-    if(x<0) return cAdd(Cx(Math.cos(sc.kL*x),Math.sin(sc.kL*x)), cMul(sc.r,Cx(Math.cos(-sc.kL*x),Math.sin(-sc.kL*x))));
-    return cMul(sc.t, Cx(Math.cos(sc.kR*x),Math.sin(sc.kR*x)));
-  }
-
   /* =========================== THEORY TEXT =========================== */
   const theoryBound = `
     <div class="theory-block">
@@ -13095,17 +13155,17 @@ const RosenMorsePotential = (function(){
       yaxis:{title:'probability', range:[-0.05,1.05]}, xaxis:{title:'E (eV)'} }), PLOT_CONFIG);
 
     const xmax = Math.max(5/alpha, 4/Math.max(sc.kL,sc.kR,0.3));
-    const xs = linspace(-xmax,xmax,400);
+    const xs = linspace(-xmax,xmax,1201);
     Plotly.react('rm_s_V', [
       { x:xs, y:xs.map(x=>Vrm(V1,V2,alpha,x)), type:'scatter', mode:'lines', line:{color:'#e05a5a', width:2}, name:'V(x)' },
       { x:xs, y:xs.map(()=>E), type:'scatter', mode:'lines', line:{color:'#e0b040', width:1.5, dash:'dash'}, name:`E=${fmt(E,3)} eV` }
     ], mkLayout({ title:{text:'Potential with incident energy (asymmetric asymptotes)', font:{size:12}}, yaxis:{title:'V, E (eV)'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
 
-    const psiC = xs.map(x=>psiScatterSchematic(x,sc));
+    const psiC = NumSolve.scatterWave(x=>Vrm(V1,V2,alpha,x), K_CONST, E, 14/alpha, xs).psi;
     Plotly.react('rm_s_psi', [
       { x:xs, y:psiC.map(c=>c.re), type:'scatter', mode:'lines', line:{color:'#4fd8e0', width:2}, name:'Re[ψ(x)]' },
       { x:xs, y:psiC.map(c=>c.im), type:'scatter', mode:'lines', line:{color:'#8e6fe0', width:1.5, dash:'dot'}, name:'Im[ψ(x)]' }
-    ], mkLayout({ title:{text:'Scattering Wavefunction (built from exact t, r via Gamma-function connection formula)', font:{size:10}}, yaxis:{title:'ψ'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
+    ], mkLayout({ title:{text:'Scattering Wavefunction ψ(x) — exact, wave incident from the left', font:{size:10}}, yaxis:{title:'ψ'}, xaxis:{title:'x (nm)'} }), PLOT_CONFIG);
 
     Plotly.react('rm_s_prob', [
       { x:xs, y:psiC.map(c=>cAbs2(c)), type:'scatter', mode:'lines', line:{color:'#f0c869', width:2}, fill:'tozeroy', fillcolor:'rgba(240,200,105,0.12)', name:'|ψ(x)|²' }
@@ -14345,7 +14405,7 @@ const ScarfPotential = (function(){
   /* =========================== BOUND STATES TAB =========================== */
   function sidebarControlsBound(){
     const wrap=el('div');
-    wrap.appendChild(orientationControl('sc_b', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
+    wrap.appendChild(orientationControl('sc_b', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
     wrap.appendChild(buildSlider('sc_b_A','SUSY parameter  A', 1, 12, 0.1, state.A, ' √eV'));
     wrap.appendChild(buildSlider('sc_b_B','Asymmetry  B', -8, 8, 0.1, state.B, ' √eV'));
     wrap.appendChild(buildSlider('sc_b_a','Range parameter  α', 0.5, 6, 0.05, state.alpha, ' nm⁻¹'));
@@ -14605,7 +14665,7 @@ const ScarfPotential = (function(){
   /* =========================== QUASI-BOUND STATES TAB =========================== */
   function sidebarControlsQuasi(){
     const wrap=el('div');
-    wrap.appendChild(orientationControl('sc_q', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
+    wrap.appendChild(orientationControl('sc_q', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
     wrap.appendChild(buildSlider('sc_q_A','SUSY parameter  A', 1, 12, 0.1, state.A, ' √eV'));
     wrap.appendChild(buildSlider('sc_q_B','Asymmetry  B', -8, 8, 0.1, state.B, ' √eV'));
     wrap.appendChild(buildSlider('sc_q_a','Range parameter  α', 0.5, 6, 0.05, state.alpha, ' nm⁻¹'));
@@ -14715,7 +14775,7 @@ const ScarfPotential = (function(){
   /* =========================== SCATTERING TAB =========================== */
   function sidebarControlsScatter(){
     const wrap=el('div');
-    wrap.appendChild(orientationControl('sc_s', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
+    wrap.appendChild(orientationControl('sc_s', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
     wrap.appendChild(buildSlider('sc_s_A','SUSY parameter  A', 1, 12, 0.1, state.A, ' √eV'));
     wrap.appendChild(buildSlider('sc_s_B','Asymmetry  B', -8, 8, 0.1, state.B, ' √eV'));
     wrap.appendChild(buildSlider('sc_s_a','Range parameter  α', 0.5, 6, 0.05, state.alpha, ' nm⁻¹'));
@@ -15160,7 +15220,7 @@ const ExponentialPotential = (function(){
   /* =========================== BOUND STATES TAB =========================== */
   function sidebarControlsBound(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('ep_b', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
+    wrap.appendChild(orientationControl('ep_b', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildBoundStateDOM(); }));
     wrap.appendChild(buildSlider('ep_b_V0','Depth / height  V₀', 0.5, 12, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('ep_b_a','Range parameter  a', 0.2, 1.5, 0.02, state.a, ' nm'));
     if(state.orientation==='well'){
@@ -15374,7 +15434,7 @@ const ExponentialPotential = (function(){
   /* =========================== QUASI-BOUND STATES TAB =========================== */
   function sidebarControlsQuasi(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('ep_q', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
+    wrap.appendChild(orientationControl('ep_q', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildQuasiDOM(); }));
     wrap.appendChild(buildSlider('ep_q_V0','Depth / height  V₀', 0.5, 12, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('ep_q_a','Range parameter  a', 0.2, 1.5, 0.02, state.a, ' nm'));
     return wrap;
@@ -15411,7 +15471,7 @@ const ExponentialPotential = (function(){
   /* =========================== SCATTERING TAB =========================== */
   function sidebarControlsScatter(){
     const wrap = el('div');
-    wrap.appendChild(orientationControl('ep_s', ()=>{ document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
+    wrap.appendChild(orientationControl('ep_s', ()=>{ stopAllAnimations(); document.getElementById('sidebar').innerHTML=''; document.getElementById('content').innerHTML=''; buildScatterDOM(); }));
     wrap.appendChild(buildSlider('ep_s_V0','Depth / height  V₀', 0.5, 12, 0.1, state.V0, ' eV'));
     wrap.appendChild(buildSlider('ep_s_a','Range parameter  a', 0.2, 1.5, 0.02, state.a, ' nm'));
     wrap.appendChild(buildSlider('ep_s_E','Incident energy  E', 0.1, 20, 0.1, state.Escatt, ' eV'));
@@ -17203,7 +17263,7 @@ const WoodsSaxonSurface = (function(){
   };
 
   return { check: CHECK, _state: state,
-    id:'woods-saxon-surface', name:'Woods–Saxon + Surface)',
+    id:'woods-saxon-surface', name:'Woods–Saxon + Surface',
     subtabs:{
       bound:{ label:'Bound States', build: buildBoundStateDOM },
       quasi:{ label:'Quasi-Bound States', build: buildQuasiDOM },
@@ -18704,7 +18764,18 @@ function renderSubTabs(){
   });
 }
 
+// Stop every running animation: the plots it draws into are about to be removed, and a stale
+// animOn flag would keep the probability-density plot blank when the tab is rebuilt.
+function stopAllAnimations(){
+  POTENTIALS.forEach(pot=>{
+    const st = pot._state; if(!st) return;
+    if(st.animRAF) cancelAnimationFrame(st.animRAF);
+    st.animRAF = null; st.animOn = false;
+  });
+}
+
 function renderContent(){
+  stopAllAnimations();
   document.getElementById('sidebar').innerHTML = '';
   document.getElementById('content').innerHTML = '';
   const pot = POTENTIALS[activePotentialIdx];
