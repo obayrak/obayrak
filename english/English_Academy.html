@@ -11640,11 +11640,38 @@ function tools30(id,arg){
  '<a href="#control" aria-label="'+t('Voice and display','Ses ve ekran')+'" title="'+t('Voice and display','Ses ve ekran')+'">'+glyph(8)+'</a></div></div>'+related30(id)+extra
 }
 
+let installEvt=null;
+/* Install button in the home banner. It shows only on the website, never inside a frame or in the installed app. */
+const insShow=()=>/^http/.test(location.protocol)&&window.top===window.self&&!insDone&&navigator.standalone!==true&&!matchMedia('(display-mode: standalone)').matches&&(!!installEvt||insAlways);
+let insDone=false;
+function insHelp(){
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/.test(navigator.userAgent);
+ const li=ios?['Open this page in <b>Safari</b>.<br><small>Bu sayfayı Safari ile aç.</small>','Tap <b>Share</b> (square with an arrow).<br><small>Paylaş düğmesine dokun.</small>','Choose <b>Add to Home Screen</b>, then <b>Add</b>.<br><small>“Ana Ekrana Ekle”, sonra “Ekle”.</small>']
+  :and?['Open this page in <b>Chrome</b>, not inside WhatsApp or Instagram.<br><small>Bu sayfayı Chrome ile aç (WhatsApp veya Instagram içinde değil).</small>','Tap <b>⋮</b> at the top right.<br><small>Sağ üstteki ⋮ simgesine dokun.</small>','Choose <b>Install app</b> or <b>Add to Home screen</b>.<br><small>“Uygulamayı yükle” veya “Ana ekrana ekle”.</small>']
+  :['Open this page in <b>Chrome</b> or <b>Edge</b>.<br><small>Bu sayfayı Chrome veya Edge ile aç.</small>','Click the install icon in the address bar, or open the browser menu.<br><small>Adres çubuğundaki yükle simgesine tıkla ya da tarayıcı menüsünü aç.</small>'];
+ const d=document.createElement('dialog');d.setAttribute('aria-labelledby','insT');
+ d.style.cssText='max-width:380px;width:calc(100% - 32px);box-sizing:border-box;border:0;border-radius:16px;padding:20px;background:#fff;color:#1f2a44;font:16px/1.45 system-ui,sans-serif;box-shadow:0 12px 40px #0006';
+ d.innerHTML='<b id="insT" style="font-size:19px">📲 Install the app · Uygulamayı kur</b><ol style="padding-left:22px;margin:14px 0">'+li.map(x=>'<li style="margin:10px 0">'+x+'</li>').join('')+'</ol><p style="margin:0 0 14px"><small>Already installed? Open it from its icon. · Zaten kuruluysa simgesinden aç.</small></p><button type="button" style="min-height:44px;width:100%;display:block;text-align:center;border:0;border-radius:10px;background:#1f2a44;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer">OK · Tamam</button>';
+ d.querySelector('button').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();document.body.append(d);d.showModal()}
+function insTap(){const e=installEvt;if(!e)return insHelp();installEvt=null;e.prompt();e.userChoice.then(r=>{if(r.outcome==='accepted')insDone=true;insPlace()}).catch(()=>{})}
+function insPlace(){
+ const old=document.getElementById('insHome'),spot=insSpot();
+ if(!spot||!insShow()){if(old)old.remove();return}
+ if(old)return;
+ const b=document.createElement('button');b.type='button';b.id='insHome';b.onclick=insTap;insLook(b,spot);spot.after(b)}
+window.addEventListener('appinstalled',()=>{insDone=true;installEvt=null;insPlace()});
+/* The desktop file has no install files beside it, so there the button waits until the browser offers an install. */
+const insAlways=location.pathname.endsWith('/English_Academy_phone.html'),insSpot=()=>document.querySelector('#m .nActions')?.lastElementChild?.id==='insHome'?document.getElementById('insHome').previousElementSibling:document.querySelector('#m .nActions')?.lastElementChild;
+const insLook=(b,s)=>{const c=getComputedStyle(s);b.style.cssText='cursor:pointer;min-height:44px;font:inherit;font-size:'+c.fontSize+';font-weight:'+c.fontWeight+';color:'+c.color+';background:transparent;border:'+c.border+';border-radius:'+c.borderRadius+';padding:'+c.padding;b.textContent='📲 '+t('Install','Kur')};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;insPlace()});
+new MutationObserver(insPlace).observe($('m'),{childList:true});
+
 loadTrack();langNav();settings();
-if((location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))&&location.pathname.endsWith('/English_Academy.html')){
+if((location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))&&/\/English_Academy(_phone)?\.html$/.test(location.pathname)){
  const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='./academy.webmanifest';document.head.appendChild(manifest);
- if('serviceWorker' in navigator)navigator.serviceWorker.register('./academy-sw.js',{scope:'./'}).catch(()=>toast(t('Offline installation unavailable. Download the HTML to study offline.','Çevrim dışı kurulum yapılamadı. HTML dosyasını indir.')))
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('./academy-sw.js',{scope:'./'}).catch(()=>{})
 }
+insPlace();
 })();
 render();
 </script></body></html>
