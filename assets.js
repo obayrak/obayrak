@@ -44,6 +44,24 @@
     var f=document.querySelector('footer .in span:last-child'); if(!f || document.getElementById('st-link')) return;
     f.insertAdjacentHTML('beforeend',' &middot; <a id="st-link" href="'+siteRoot+'statistics/index.html">Visitor Statistics</a>');
   })();
+  /*english menu: adds the English section to the side menu of pages that do not list it.
+    (Home and the pages in english/ have their own copy in the HTML.)*/
+  (function(){
+    var nav=document.querySelector('aside ul.nav'); if(!nav || nav.querySelector('a[href$="english/index.html"]')) return;
+    var e=siteRoot+'english/', tab=' target="_blank" rel="noopener"';
+    var items=[
+      ['English_middle%20school.html','English Middle School',tab],
+      ['english-teacher/index.html','English Teacher A1\u2013C2',''],
+      ['academy/index.html','English Academy',''],
+      ['english-academy/index.html','English Academy (Android app)',tab],
+      ['reading/index.html','Graded Reading Library','']
+    ];
+    var li=document.createElement('li');
+    li.innerHTML='<details><summary><a href="'+e+'index.html">English</a></summary><ul>'+items.map(function(i){
+      return '<li><a href="'+e+i[0]+'"'+i[2]+'>'+i[1]+'</a></li>'; }).join('')+'</ul></details>';
+    var next=nav.querySelector('a[href$="fractals-in-physics/index.html"]');
+    nav.insertBefore(li,next?next.closest('li'):null);
+  })();
   function wire(f){
     var d; try{d=f.contentDocument;}catch(e){return;} if(!d||!d.documentElement) return;
     d.addEventListener('click',function(ev){
