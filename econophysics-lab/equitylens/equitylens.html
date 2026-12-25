@@ -117,6 +117,7 @@ h1,h2,h3,h4{font-family:var(--serif); font-weight:600; letter-spacing:-0.01em; m
 }
 
 /* ---------- Header ---------- */
+@media (max-width:640px){ header.app-header{flex-wrap:wrap;} .data-table{display:block; overflow-x:auto;} }
 header.app-header{
   padding:22px 32px 16px;
   display:flex;
@@ -529,7 +530,7 @@ const SAMPLE_DB = {
   },
   "BIST:ASELS":{ name:"Aselsan A.S.", exch:"BIST", sector:"Industrials", industry:"Aerospace & Defense",
     ceo:"Ahmet Akyol", employees:9700, hq:"Ankara, Türkiye",
-    price:82.40, chgPct:1.05, mcap:1730, ev:1810, shares:21.0, beta:0.74, divYield:0.9, wk52hi:94.10, wk52lo:53.20, avgVol:38.4,
+    price:82.40, chgPct:1.05, mcap:173, ev:195, shares:2.10, beta:0.74, divYield:0.9, wk52hi:94.10, wk52lo:53.20, avgVol:38.4,
     desc:"Aselsan develops and manufactures defense electronics for the Turkish Armed Forces and export markets, spanning radar, communications, electro-optics and unmanned systems.",
     moat:"Status as Türkiye's national defense-electronics champion with preferential domestic procurement, deep R&D backlog, and a fast-growing export order book.",
     segments:[["Land/Air Defense Systems",34],["Communications & IT",26],["Microelectronics",14],["Naval Systems",13],["Other",13]],
@@ -970,7 +971,7 @@ function renderDashboard(d, ticker){
     <div class="card" style="margin-bottom:0;">
       <div id="dash-tv-info"></div>
     </div>
-    <div class="pin" style="margin-top:10px;"><span class="mark">i</span><div>Price, day range, 52-week range, market cap and volume above are <b>live from TradingView</b> for ${sym}. Name, sector/industry, CEO and HQ are this app's reference profile — live sector/industry &amp; description are also in Tab 01's Company Profile widget.</div></div>`;
+    <div class="pin" style="margin-top:10px;"><span class="mark">i</span><div>Price, day range, 52-week range, market cap and volume above are <b>live from TradingView</b> for ${sym}. Name, sector/industry, CEO and HQ are this app's reference profile — live sector/industry &amp; description are also in Tab 01's Company Profile widget. <b>The valuation models use this app's stored sample figures and price, not the live price.</b></div></div>`;
   loadTVWidget('dash-tv-info', "https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js", {
     symbol: sym, width:"100%", locale:"en", colorTheme: APP.theme==='dark'?'dark':'light', isTransparent:true
   });
@@ -1058,7 +1059,7 @@ function renderOverviewTab(el, d, ticker){
 registerTab({ id:"financials", num:"02", group:"fundamentals", label:"Financial Statements", render: renderFinancialsTab });
 
 function statRow(label, arr, opts={}){
-  const cells = arr.map(v=> `<td>${opts.pct ? fmtPct(v) : (opts.eps ? '$'+v.toFixed(2) : fmtB(v))}</td>`).join("");
+  const cells = arr.map(v=> `<td>${opts.pct ? fmtPct(v) : (opts.eps ? '$'+v.toFixed(2) : opts.x ? fmtNum(v)+'x' : fmtB(v))}</td>`).join("");
   return `<tr><td class="lbl">${label}</td>${cells}</tr>`;
 }
 
@@ -1388,9 +1389,9 @@ function renderRatiosTab(el, d, ticker){
           ${statRow("Gross Margin", grossM, {pct:true})}
           ${statRow("Operating Margin", opM, {pct:true})}
           ${statRow("Net Margin", netM, {pct:true})}
-          ${statRow("Current Ratio", currentRatio)}
-          ${statRow("Debt/Equity", debtEquity)}
-          ${statRow("Debt/EBITDA", debtEbitda)}
+          ${statRow("Current Ratio", currentRatio, {x:true})}
+          ${statRow("Debt/Equity", debtEquity, {x:true})}
+          ${statRow("Debt/EBITDA", debtEbitda, {x:true})}
           ${statRow("FCF Margin", fcfMargin, {pct:true})}
         </tbody>
       </table>
@@ -1473,13 +1474,6 @@ function renderGrowthTab(el, d, ticker){
             <div class="term"><b>Reinvestment Rate</b> — CapEx (as a proxy) ÷ after-tax operating profit. The share of profit being plowed back into the business rather than paid out or held as cash. <span class="f">A higher rate only helps shareholders if it's reinvested at a good return — see ROIC.</span></div>
             <div class="term"><b>ROIC</b> — see the profitability glossary in Tab 03. Here it's tracked over time to judge whether growth has been getting more or less efficient.</div>
           </div>
-        </div>
-      </div>
-      <div class="card">
-        <h4>Coming Next in This Module</h4>
-        <div class="placeholder-module">
-          <div class="stamp">Scaffold Ready</div>
-          <div>Rolling CAGR windows, dividend growth &amp; buyback trend, CAPEX/R&amp;D as % of revenue, and organic-vs-acquisition growth decomposition. Each can be patched in independently — the data schema (<span class="mono">d.fin</span>) already carries everything needed except a buyback/dividend history line, which can be added to <span class="mono">SAMPLE_DB</span> per ticker.</div>
         </div>
       </div>
     </div>
@@ -1711,10 +1705,12 @@ function renderDDMTab(el, d, ticker){
       </div>
       ${gordonValue? `<div class="stat-grid"><div class="stat-cell"><div class="lbl">Single-Stage Gordon Value</div><div class="val">${fmtPx(gordonValue)}</div></div></div>` : ""}
     </div>
-    <div class="placeholder-module">
-      <div class="stamp">Scaffold Ready</div>
-      <div>Two-stage &amp; three-stage builds, payout ratio and dividend-coverage trend, yield history chart, and a growth-rate sensitivity grid can each be patched into this module independently.</div>
-    </div>
+    ${div0>0 ? `<div class="card">
+      <h4>Two-Stage Value: 5 Years of Faster Growth, Then Long-Run Growth</h4>
+      <table class="data-table" style="text-align:center;"><thead><tr><th style="text-align:left;">First 5 years ↓ / Long run →</th>${[1,2,3,4].map(x=>`<th>${x}%</th>`).join("")}</tr></thead>
+      <tbody>${[2,4,6,8,10].map(a=>`<tr><td class="lbl">${a}%</td>${[1,2,3,4].map(x=>{const v=twoStageDDM(div0,a/100,x/100,ke,5);return `<td>${v?fmtPx(v):"—"}</td>`;}).join("")}</tr>`).join("")}</tbody></table>
+      <div class="pin"><span class="mark">i</span><div>Cost of equity ${fmtPct(ke*100)}. Small changes in long-run growth move the value more than five years of faster growth.</div></div>
+    </div>` : ""}
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding the Dividend Discount Model</span></div>
@@ -1782,10 +1778,7 @@ function renderRelativeTab(el, d, ticker){
         </div>
       </div>
     </div>
-    <div class="placeholder-module">
-      <div class="stamp">Scaffold Ready</div>
-      <div>Radar chart across all multiples, historical valuation-band chart (5Y P/E range), and a real named-peer table (with PEG) can be added once a peer list is supplied per sector.</div>
-    </div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding Relative Valuation</span></div>
@@ -1806,14 +1799,34 @@ function renderRelativeTab(el, d, ticker){
 <!-- MODULE:TAB_08_RESIDUAL:START -->
 <script>
 registerTab({ id:"residual", num:"08", group:"valuation", label:"Residual Income Model", render: renderResidualTab });
+/* Residual income over 10 years: ROE fades in a straight line to the cost of equity,
+   book value grows with retained profit (at most 6% a year), then no excess profit remains. */
+function computeRI(d, ke){
+  const f = d.fin, last = f.years.length-1;
+  const bv0 = f.equity[last]/(d.shares*1000), roe0 = f.netIncome[last]/f.equity[last];
+  const payout = f.eps[last]>0 ? Math.min(1, (d.price*d.divYield/100)/f.eps[last]) : 0;
+  let bv = bv0, value = bv0; const rows = [];
+  for(let t=1;t<=10;t++){
+    const roe = roe0+(ke-roe0)*(t-1)/10, ri = (roe-ke)*bv, pv = ri/Math.pow(1+ke,t);
+    value += pv; rows.push({t, bv, roe, ri, pv});
+    bv *= 1+Math.max(-0.2, Math.min(0.06, roe*(1-payout)));
+  }
+  return {value, rows, bv0, roe0};
+}
+/* Two-stage dividend value: growth g1 for n years, then g for ever */
+function twoStageDDM(div0, g1, g, ke, n){
+  if(!(ke>g)) return null;
+  let dv = div0, v = 0;
+  for(let t=1;t<=n;t++){ dv *= 1+g1; v += dv/Math.pow(1+ke,t); }
+  return v + dv*(1+g)/(ke-g)/Math.pow(1+ke,n);
+}
 function renderResidualTab(el, d, ticker){
   const f = d.fin; const last = f.years.length-1;
   const bvps = f.equity[last]/(d.shares*1000);
   const roe = f.netIncome[last]/f.equity[last];
   const ke = DCF_STATE.wacc/100 + 0.015;
   const ri1 = bvps*(roe-ke);
-  const g = 0.02;
-  const value = ri1>0 ? bvps + ri1/(ke-g) : bvps;
+  const {value, rows} = computeRI(d, ke);
   el.innerHTML = `
     <div class="section-head"><h3>Residual Income Model</h3>
     <p>Values equity as current book value plus the present value of future "residual" (economic) income the firm earns above its cost of equity.</p></div>
@@ -1844,7 +1857,12 @@ function renderResidualTab(el, d, ticker){
         ${statCell("Estimated Intrinsic Value", fmtPx(value))}
       </div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Multi-year residual income projection table and a WACC/fade-rate sensitivity grid can be patched in next.</div></div>
+    <div class="card">
+      <h4>10-Year Residual Income Projection <span class="tag">Per share</span></h4>
+      <table class="data-table"><thead><tr><th style="text-align:left;">Year</th><th>Opening book value</th><th>ROE</th><th>Residual income</th><th>Present value</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td class="lbl">${r.t}</td><td>${fmtPx(r.bv)}</td><td>${fmtPct(r.roe*100,1)}</td><td>${fmtPx(r.ri)}</td><td>${fmtPx(r.pv)}</td></tr>`).join("")}</tbody></table>
+      <div class="pin"><span class="mark">i</span><div>Competition is assumed to push ROE down (or up) to the cost of equity over ten years. If ROE starts below the cost of equity, the value is below book value.</div></div>
+    </div>
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding the Residual Income Model</span></div>
@@ -1899,7 +1917,7 @@ function renderAssetTab(el, d, ticker){
         </div>
       </div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Visual balance-sheet waterfall and per-line replacement-cost adjustments can be added once fixed-asset detail (PP&amp;E schedules) is available.</div></div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding Asset-Based Valuation</span></div>
@@ -1949,7 +1967,7 @@ function renderGrahamTab(el, d, ticker){
       </div>
       ${(f.eps[last]<=0 || bvps<=0) ? `<div class="why-matters"><b>Not applicable</b>Graham's formula requires positive earnings and book value; at least one is non-positive here, so treat this output as not meaningful.</div>` : ""}
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Historical Graham-number trend chart and a side-by-side comparison strip against the Tab 05 DCF output can be added next.</div></div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding the Graham Number</span></div>
@@ -1992,7 +2010,8 @@ function solveImpliedGrowth(d){
   return (lo+hi)/2*100;
 }
 function renderReverseDCFTab(el, d, ticker){
-  const impliedG = solveImpliedGrowth(d);
+  const usable = d.fin.fcf[d.fin.fcf.length-1]>0, impliedG = usable ? solveImpliedGrowth(d) : NaN;
+  const edge = impliedG>39.9 ? 'above 40%' : impliedG<-9.9 ? 'below −10%' : null;
   const f = d.fin; const histCagr = cagr(f.fcf[0]>0?f.fcf[0]:1, f.fcf[f.fcf.length-1]>0?f.fcf[f.fcf.length-1]:1, f.fcf.length-1);
   el.innerHTML = `
     <div class="section-head"><h3>Reverse DCF — Market-Implied Expectations</h3>
@@ -2000,15 +2019,15 @@ function renderReverseDCFTab(el, d, ticker){
     <div class="card">
       <h4>Implied vs. Historical Growth</h4>
       <div class="stat-grid">
-        ${statCell("Market-Implied 5Y FCF Growth", fmtPct(impliedG))}
+        ${statCell("Market-Implied 5Y FCF Growth", edge || fmtPct(impliedG))}
         ${statCell("Historical FCF CAGR", fmtPct(histCagr))}
         ${statCell("WACC used", fmtPct(DCF_STATE.wacc))}
         ${statCell("Terminal Growth used", fmtPct(DCF_STATE.termGrowth))}
       </div>
-      <div class="why-matters"><b>Reading it</b>${impliedG > histCagr+3 ? "The market is pricing in meaningfully faster growth than the company has historically delivered — a demanding bar." : impliedG < histCagr-3 ? "The market is pricing in slower growth than the company's own history — potentially a conservative, de-risked expectation." : "The implied growth rate is broadly in line with historical performance — the market isn't obviously pricing in a big acceleration or deceleration."}</div>
+      <div class="why-matters"><b>Reading it</b>${!usable ? "Free cash flow is not positive, so a growth rate cannot be solved from the price." : impliedG > histCagr+3 ? "The market is pricing in meaningfully faster growth than the company has historically delivered — a demanding bar." : impliedG < histCagr-3 ? "The market is pricing in slower growth than the company's own history — potentially a conservative, de-risked expectation." : "The implied growth rate is broadly in line with historical performance — the market isn't obviously pricing in a big acceleration or deceleration."}</div>
       <div class="pin"><span class="mark">i</span><div>This reveals <b>market expectations</b>, not intrinsic value — it answers "what does the crowd believe?" rather than "what is it actually worth?"</div></div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Solve separately for implied terminal growth and implied margin, and chart the implied-growth trend over the last several quarters, once historical price series are wired in.</div></div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding Reverse DCF</span></div>
@@ -2062,7 +2081,12 @@ function renderSensitivityTab(el, d, ticker){
       </table>
       <div class="pin"><span class="mark">i</span><div>Current market price is <b>${fmtPx(d.price)}</b> — cells shaded toward teal imply meaningful undervaluation at that assumption pair; coral implies overvaluation.</div></div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Additional grids (Terminal Growth × Discount Rate, Operating Margin × Growth, FCF Margin × WACC) and a 3D sensitivity surface can reuse the same <span class="mono">computeDCF()</span> engine — just swap which two parameters vary.</div></div>
+    <div class="card">
+      <h4>Terminal Growth vs. WACC — Intrinsic Value / Share</h4>
+      <table class="data-table" style="text-align:center;"><thead><tr><th style="text-align:left;">Terminal growth ↓ / WACC →</th>${waccRange.map(w=>`<th>${w.toFixed(1)}%</th>`).join("")}</tr></thead>
+      <tbody>${[-1,-0.5,0,0.5,1].map(x=>DCF_STATE.termGrowth+x).map(tg=>`<tr><td class="lbl">${tg.toFixed(1)}%</td>${waccRange.map(w=>`<td>${w-tg>=1 ? fmtPx(computeDCF(d,Object.assign({},DCF_STATE,{termGrowth:tg,wacc:w,method:"gordon"})).perShare) : "—"}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <div class="pin"><span class="mark">i</span><div>The Gordon formula breaks down when WACC comes close to terminal growth, so cells less than one point apart are left empty.</div></div>
+    </div>
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding Sensitivity Analysis</span></div>
@@ -2090,8 +2114,7 @@ function gatherValuations(d, ticker){
   const bvps = f.equity[last]/(d.shares*1000);
   const roe = f.netIncome[last]/f.equity[last];
   const ke = DCF_STATE.wacc/100 + 0.015;
-  const ri1 = bvps*(roe-ke); const g2=0.02;
-  const residual = ri1>0 ? bvps + ri1/(ke-g2) : bvps;
+  const residual = computeRI(d, ke).value;
   const grahamNumber = (f.eps[last]>0 && bvps>0) ? Math.sqrt(22.5*f.eps[last]*bvps) : null;
   const rnd = seededRand(hashSeed(ticker+"peer"));
   const peerPE = (d.price/f.eps[last])*(0.85+rnd()*0.3);
@@ -2103,7 +2126,7 @@ function gatherValuations(d, ticker){
   return [
     {method:"DCF (FCFF, Gordon)", value:dcf.perShare, use:"Mature, predictable cash flows"},
     {method:"Residual Income", value:residual, use:"Strong ROE / book-value driven"},
-    {method:"Relative (P/E vs peers)", value:relValue, use:"Large peer group available"},
+    {method:"Relative (illustrative peer P/E)", value:relValue, use:"Large peer group available"},
     {method:"Graham Number", value:grahamNumber, use:"Conservative defensive benchmark"},
     {method:"Dividend Discount (Gordon)", value:ddmValue, use:"Stable dividend payer"},
     {method:"Net Asset Value (approx.)", value:nav, use:"Asset-intensive businesses"}
@@ -2165,7 +2188,7 @@ function renderComparisonTab(el, d, ticker){
         </div>
       </div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Custom per-model weight sliders (must sum to 100%), a radar/box-plot dispersion view, and an agreement/outlier detector can be added on top of the <span class="mono">gatherValuations()</span> data already assembled here.</div></div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">Understanding the Comparison &amp; Composite</span></div>
@@ -2351,7 +2374,7 @@ function renderRiskTab(el, d, ticker){
 
     <div class="grid-2">
       <div class="card" style="text-align:center;">
-        <h4>Altman Z-Score</h4>
+        <h4>Altman Z-Score (approx.)</h4>
         <div style="font-family:var(--serif); font-size:44px; font-weight:700; color:var(--accent);">${z.toFixed(2)}</div>
         <span class="badge-pill ${zClass}">${zZone}</span>
         <div class="mjx-block" style="margin-top:10px;">$$ Z = 1.2X_1+1.4X_2+3.3X_3+0.6X_4+1.0X_5 $$</div>
@@ -2375,7 +2398,7 @@ function renderRiskTab(el, d, ticker){
         </div>
       </div>
       <div class="card" style="text-align:center;">
-        <h4>Piotroski F-Score</h4>
+        <h4>Piotroski F-Score (approx.)</h4>
         <div style="font-family:var(--serif); font-size:44px; font-weight:700; color:var(--accent);">${f}<span style="font-size:18px;color:var(--text-2);">/9</span></div>
         <span class="badge-pill ${f>=7?'buy':f>=4?'hold':'sell'}">${f>=7?'Strong Fundamentals':f>=4?'Mixed':'Weak Fundamentals'}</span>
         <div class="pin"><span class="mark">i</span><div>Nine binary tests across profitability, leverage/liquidity and operating efficiency, each scored 1 if it improved year-over-year. Higher is better; ≥7 is considered strong.</div></div>
@@ -2396,7 +2419,7 @@ function renderRiskTab(el, d, ticker){
         <div><b>Industry &amp; Competitive</b><p style="color:var(--text-2); font-size:12.5px;">${d.industry} competitive intensity should be weighed against the moat narrative in Tab 01 before extending the explicit forecast period.</p></div>
       </div>
     </div>
-    <div class="placeholder-module"><div class="stamp">Scaffold Ready</div><div>Beneish M-score, ESG factor scoring, and an explicit probability-of-distress model can be layered in alongside the two scores above.</div></div>
+    
 
     <div class="valuation-explainer">
       <div class="edu-head"><span class="cap">Learn It</span><span class="t">How risk screens connect back to valuation</span></div>

@@ -12,10 +12,10 @@
 window.MathJax = {
   tex: { inlineMath: [['$','$'],['\\(','\\)']], displayMath: [['$$','$$'],['\\[','\\]']] },
   svg: { fontCache: 'global' },
-  startup: { ready() { MathJax.startup.defaultReady(); } }
+  startup: { pageReady() { return MathJax.startup.defaultPageReady().then(() => { window.__mjReady = true; if (typeof flushTex === 'function') flushTex(); }); } }
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
 
 <style>
 /* =====================================================================
@@ -299,7 +299,7 @@ header h1 span { color: var(--phosphor); }
 /* ── RIGHT PANEL ── */
 .right-col { display: flex; flex-direction: column; gap: 16px; }
 
-.plot-container {
+.nm-plot {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -308,7 +308,7 @@ header h1 span { color: var(--phosphor); }
   min-height: 360px;
 }
 
-.plot-container .plotly-graph-div { background: transparent !important; }
+.nm-plot .plotly-graph-div { background: transparent !important; }
 
 /* ── ITERATION TABLE ── */
 .iter-table-wrap {
@@ -499,6 +499,29 @@ tbody tr.diverged td { color: var(--red); }
 .preset-select { width: 100%; background: var(--bg-deep); border: 1px solid var(--border-hi); border-radius: 5px; color: var(--phosphor); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; padding: 7px 10px; outline: none; cursor: pointer; margin-bottom: 12px; transition: border-color 0.2s; }
 .preset-select:focus { border-color: var(--phosphor-d); }
 .preset-label { font-size: 0.65rem; color: var(--text-low); margin-bottom: 5px; letter-spacing: 0.08em; }
+/* readability, warnings, phone layout */
+html{font-size:15.5px}
+.field label,.preset-label,.result-label,.export-row span,.chip{font-size:.75rem}
+.nm-hint{font-size:.72rem;color:var(--text-mid);line-height:1.5;margin-top:5px}
+.nm-eq{font-size:.82rem;color:var(--text-hi);text-align:center;margin-bottom:8px}
+.nm-warn{display:none;margin-top:12px;padding:9px 12px;border:1px solid var(--amber);border-radius:6px;background:rgba(255,179,71,.1);color:var(--amber);font-size:.78rem;line-height:1.55}
+.nm-rows{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.82rem}.nm-rows b{color:var(--phosphor);text-align:right;font-variant-numeric:tabular-nums}
+.nm-noplot{padding:40px 16px;text-align:center;color:var(--text-mid)}
+.range-row{align-items:end}
+.preset-select{margin-bottom:14px}.log-box{white-space:pre-wrap;font-size:.76rem;max-height:200px}.log-box:empty{min-height:40px}
+.formula-box{overflow-x:auto;overflow-y:hidden;color:var(--text-hi);font-size:.95rem}
+.result-cell{min-width:0;padding:10px 9px}.result-cell .result-label{font-size:.66rem;letter-spacing:.02em}.result-number{overflow-wrap:anywhere;font-size:1rem!important}
+#panel-roots .result-cell:first-child{grid-column:1/-1}#panel-roots .result-grid{grid-template-columns:1fr 1fr}#r-res-root{font-size:1.45rem!important}
+.tab-btn{font-size:.82rem;color:var(--text-mid)}.header-badge{margin-right:96px;white-space:nowrap}
+.right-col,.right-col>*,.two-plots>*{min-width:0}.nm-plot{min-height:0}
+table{font-size:.8rem}.theory-card p{font-size:.88rem}.theory-card ul li{font-size:.84rem;line-height:1.6}.theory-section-title{font-size:.8rem}
+.theory-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,500px),1fr))}.theory-card{min-width:0}
+@media (max-width:900px){
+  .tab-panel.active{grid-template-columns:minmax(0,1fr)}
+  .tab-panel,#panel-theory{padding:14px 12px}.card,.theory-card{padding:16px 14px}
+  .header-badge{display:none}header{padding-right:104px}header h1{font-size:1.1rem}
+  .tab-bar{padding-top:10px}.tab-btn{padding:10px 14px}
+}
 </style>
 <script src="../../theme.js"></script>
 </head>
@@ -511,7 +534,7 @@ tbody tr.diverged td { color: var(--red); }
     <h1>Numerical <span>Methods</span> Simulator</h1>
     <div style="font-size:0.65rem;color:var(--text-low);margin-top:2px;">Interactive Scientific Computing</div>
   </div>
-  <div class="header-badge">v2.0 — LIVE</div>
+  <div class="header-badge">v3.0</div>
 </header>
 
 <!-- ═══════════════════════════ TAB BAR ═══════════════════════════ -->
@@ -536,23 +559,15 @@ tbody tr.diverged td { color: var(--red); }
         <button class="chip" onclick="setRootMethod('secant',this)">Secant</button>
       </div>
 
-      <div class="formula-box" id="roots-formula">$$x_{n+1} = \frac{a_n+b_n}{2}$$</div>
+      <div class="formula-box" id="roots-formula"></div>
 
-      <div class="preset-label">⚡ Preset Functions</div>
-      <select class="preset-select" onchange="applyRootPreset(this.value)">
-        <option value="">— choose a preset —</option>
-        <option value="x*x*x - 2*x - 5|3*x*x - 2|2|3">x³ − 2x − 5  (root ≈ 2.0946)</option>
-        <option value="sin(x) - x/2|cos(x) - 0.5|1.5|2">sin(x) − x/2  (root ≈ 1.8955)</option>
-        <option value="exp(x) - 3*x|exp(x) - 3|0|1">eˣ − 3x  (root ≈ 0.6190)</option>
-        <option value="x*x - 2|2*x|1|2">x² − 2  (√2 ≈ 1.4142)</option>
-        <option value="cos(x) - x|(-sin(x) - 1)|0|1">cos(x) − x  (root ≈ 0.7391)</option>
-        <option value="x*exp(x) - 1|exp(x)+x*exp(x)|0|1">x·eˣ − 1  (root ≈ 0.5671)</option>
-        <option value="log(x) - x + 2|1/x - 1|0.1|3">ln(x) − x + 2  (root ≈ 0.1588)</option>
-      </select>
+      <div class="preset-label">⚡ Presets</div>
+      <select class="preset-select" id="r-preset"></select>
 
       <div class="field">
-        <label>f(x) — use js math syntax</label>
+        <label>f(x)</label>
         <input id="r-fx" value="x*x*x - 2*x - 5" placeholder="e.g. x**3 - 2*x - 5">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
       </div>
 
       <div id="r-dfx-field" class="field" style="display:none">
@@ -562,23 +577,23 @@ tbody tr.diverged td { color: var(--red); }
 
       <div class="range-row">
         <div class="field">
-          <label>a (left bound / x0)</label>
-          <input id="r-a" type="number" value="2" step="any">
+          <label>a (left end; x₀ for Newton, Secant)</label>
+          <input id="r-a" value="2">
         </div>
         <div class="field">
-          <label>b (right bound / x1)</label>
-          <input id="r-b" type="number" value="3" step="any">
+          <label>b (right end; x₁ for Secant)</label>
+          <input id="r-b" value="3">
         </div>
       </div>
 
       <div class="range-row">
         <div class="field">
           <label>Tolerance</label>
-          <input id="r-tol" type="number" value="1e-8" step="any">
+          <input id="r-tol" value="1e-8">
         </div>
         <div class="field">
           <label>Max Iterations</label>
-          <input id="r-maxit" type="number" value="50" min="1" max="500">
+          <input id="r-maxit" value="50">
         </div>
       </div>
 
@@ -593,6 +608,7 @@ tbody tr.diverged td { color: var(--red); }
         <button class="btn btn-secondary" onclick="animateRoots()">⟳ Animate</button>
         <button class="btn btn-danger" onclick="stopAnim()">■ Stop</button>
       </div>
+      <div class="nm-warn" id="r-warn"></div>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -614,13 +630,13 @@ tbody tr.diverged td { color: var(--red); }
       <div id="r-status" style="margin-bottom:8px"></div>
       <div class="export-row">
         <span>Export:</span>
-        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('roots')">⇩ .dat</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('r')">⇩ .dat</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Log</div>
-      <div class="log-box" id="r-log">Awaiting execution…</div>
+      <div class="log-box" id="r-log"></div>
     </div>
   </div>
 
@@ -628,12 +644,12 @@ tbody tr.diverged td { color: var(--red); }
   <div class="right-col">
     <div class="card">
       <div class="card-title">Function &amp; Root Convergence</div>
-      <div class="plot-container" id="roots-plot" style="min-height:320px"></div>
+      <div class="nm-plot" id="roots-plot" style="height:320px"></div>
     </div>
     <div class="two-plots">
       <div class="card">
         <div class="card-title">Error vs Iteration</div>
-        <div class="plot-container" id="roots-error-plot" style="min-height:240px"></div>
+        <div class="nm-plot" id="roots-error-plot" style="height:240px"></div>
       </div>
       <div class="card">
         <div class="card-title">Iteration Table</div>
@@ -655,25 +671,16 @@ tbody tr.diverged td { color: var(--red); }
       <div class="card-title">Numerical Differentiation</div>
 
       <div class="method-chips">
-        <button class="chip active" onclick="setDerivMethod('forward',this)">Forward Δ</button>
-        <button class="chip" onclick="setDerivMethod('backward',this)">Backward Δ</button>
-        <button class="chip" onclick="setDerivMethod('central',this)">Central Δ</button>
-        <button class="chip" onclick="setDerivMethod('second',this)">2nd Order</button>
+        <button class="chip active" onclick="setDerivMethod('forward',this)">Forward</button>
+        <button class="chip" onclick="setDerivMethod('backward',this)">Backward</button>
+        <button class="chip" onclick="setDerivMethod('central',this)">Central</button>
+        <button class="chip" onclick="setDerivMethod('second',this)">Second f″</button>
       </div>
 
-      <div class="formula-box" id="deriv-formula">$$f'(x) \approx \frac{f(x+h)-f(x)}{h}$$</div>
+      <div class="formula-box" id="deriv-formula"></div>
 
-      <div class="preset-label">⚡ Preset Functions</div>
-      <select class="preset-select" onchange="applyDerivPreset(this.value)">
-        <option value="">— choose a preset —</option>
-        <option value="sin(x)*exp(-x/4)|cos(x)*exp(-x/4) - sin(x)*exp(-x/4)/4|1.0|0|6.28">sin(x)·e^(−x/4)  (damped sine)</option>
-        <option value="x*x*x - 3*x|3*x*x - 3|1.0|−2|3">x³ − 3x  (polynomial)</option>
-        <option value="log(x+1)|1/(x+1)|1.0|0|5">ln(x+1)  (logarithm)</option>
-        <option value="x*x*cos(x)|2*x*cos(x)-x*x*sin(x)|1.0|0|6.28">x²·cos(x)  (product rule)</option>
-        <option value="1/(1+x*x)|(-2*x)/((1+x*x)*(1+x*x))|1.0|-3|3">1/(1+x²)  (Lorentzian)</option>
-        <option value="exp(-x*x)|(-2*x)*exp(-x*x)|0.5|-2|2">e^(−x²)  (Gaussian)</option>
-        <option value="sin(x)/x|(x*cos(x)-sin(x))/(x*x)|1.0|0.5|10">sinc(x) = sin(x)/x</option>
-      </select>
+      <div class="preset-label">⚡ Presets</div>
+      <select class="preset-select" id="d-preset"></select>
 
       <div class="field">
         <label>f(x)</label>
@@ -682,44 +689,46 @@ tbody tr.diverged td { color: var(--red); }
       <div class="field">
         <label>f'(x) analytical (optional — for error comparison)</label>
         <input id="d-dfx" value="cos(x)*exp(-x/4) - sin(x)*exp(-x/4)/4" placeholder="exact derivative">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
       </div>
 
       <div class="range-row">
         <div class="field">
           <label>x point</label>
-          <input id="d-x0" type="number" value="1.0" step="any">
+          <input id="d-x0" value="1.0">
         </div>
         <div class="field">
           <label>Step size h</label>
-          <input id="d-h" type="number" value="0.1" step="any">
+          <input id="d-h" value="0.1">
         </div>
       </div>
 
       <div class="range-row">
         <div class="field">
-          <label>Plot range [a, b]</label>
-          <input id="d-a" type="number" value="0" step="any">
+          <label>Plot from a</label>
+          <input id="d-a" value="0">
         </div>
         <div class="field">
-          <label></label>
-          <input id="d-b" type="number" value="6.28" step="any">
+          <label>to b</label>
+          <input id="d-b" value="6.28">
         </div>
       </div>
 
       <div class="btn-row">
         <button class="btn btn-primary" onclick="runDeriv()">▶ Compute</button>
       </div>
+      <div class="nm-warn" id="d-warn"></div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Results at x₀</div>
       <div class="result-grid">
         <div class="result-cell">
-          <div class="result-label">NUMERICAL</div>
+          <div class="result-label" id="d-lab-num">NUMERICAL</div>
           <div class="result-number" style="font-size:1rem" id="d-num">—</div>
         </div>
         <div class="result-cell">
-          <div class="result-label">ANALYTICAL</div>
+          <div class="result-label" id="d-lab-ana">EXACT</div>
           <div class="result-number" style="font-size:1rem" id="d-ana">—</div>
         </div>
         <div class="result-cell">
@@ -729,29 +738,29 @@ tbody tr.diverged td { color: var(--red); }
       </div>
       <div class="export-row">
         <span>Export:</span>
-        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('deriv')">⇩ .dat</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('d')">⇩ .dat</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Log</div>
-      <div class="log-box" id="d-log">Awaiting execution…</div>
+      <div class="log-box" id="d-log"></div>
     </div>
   </div>
 
   <div class="right-col">
     <div class="card">
       <div class="card-title">Function &amp; Derivative Curves</div>
-      <div class="plot-container" id="deriv-plot" style="min-height:320px"></div>
+      <div class="nm-plot" id="deriv-plot" style="height:320px"></div>
     </div>
     <div class="two-plots">
       <div class="card">
         <div class="card-title">Error vs Step Size h</div>
-        <div class="plot-container" id="deriv-error-plot" style="min-height:240px"></div>
+        <div class="nm-plot" id="deriv-error-plot" style="height:240px"></div>
       </div>
       <div class="card">
-        <div class="card-title">All Methods Comparison</div>
-        <div class="plot-container" id="deriv-compare-plot" style="min-height:240px"></div>
+        <div class="card-title">Error of Each Method</div>
+        <div class="nm-plot" id="deriv-compare-plot" style="height:240px"></div>
       </div>
     </div>
   </div>
@@ -769,63 +778,56 @@ tbody tr.diverged td { color: var(--red); }
         <button class="chip" onclick="setIntegMethod('both',this)">Both</button>
       </div>
 
-      <div class="formula-box" id="integ-formula">$$\int_a^b f(x)\,dx \approx \frac{h}{2}\bigl[f(a)+2\sum f(x_i)+f(b)\bigr]$$</div>
+      <div class="formula-box" id="integ-formula"></div>
 
-      <div class="preset-label">⚡ Preset Functions</div>
-      <select class="preset-select" onchange="applyIntegPreset(this.value)">
-        <option value="">— choose a preset —</option>
-        <option value="sin(x)|-cos(x)|0|3.14159265">∫sin(x)dx [0,π]  = 2 (exact)</option>
-        <option value="x*x|x*x*x/3|0|1">∫x² dx [0,1]  = 1/3 (exact)</option>
-        <option value="exp(-x*x)||0|2">∫e^(−x²) dx [0,2]  (no closed form)</option>
-        <option value="x*sin(x)|sin(x)-x*cos(x)|0|3.14159265">∫x·sin(x) dx [0,π]  = π (exact)</option>
-        <option value="1/x|log(x)|1|3">∫1/x dx [1,3]  = ln(3) (exact)</option>
-        <option value="sqrt(1-x*x)||0|1">∫√(1−x²) dx [0,1]  = π/4 (quarter circle)</option>
-        <option value="exp(x)|exp(x)|0|1">∫eˣ dx [0,1]  = e−1 (exact)</option>
-      </select>
+      <div class="preset-label">⚡ Presets</div>
+      <select class="preset-select" id="i-preset"></select>
 
       <div class="field">
         <label>f(x)</label>
         <input id="i-fx" value="sin(x)" placeholder="e.g. sin(x)">
       </div>
       <div class="field">
-        <label>Exact integral (optional)</label>
+        <label>Antiderivative F(x) (optional; gives the exact value)</label>
         <input id="i-exact" value="-cos(x)" placeholder="e.g. -cos(x) for sin(x)">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
       </div>
 
       <div class="range-row">
         <div class="field">
           <label>a (lower bound)</label>
-          <input id="i-a" type="number" value="0" step="any">
+          <input id="i-a" value="0">
         </div>
         <div class="field">
           <label>b (upper bound)</label>
-          <input id="i-b" type="number" value="3.14159265" step="any">
+          <input id="i-b" value="3.14159265">
         </div>
       </div>
 
       <div class="field">
         <label>Number of subintervals N</label>
-        <input id="i-n" type="number" value="10" min="2" max="2000">
+        <input id="i-n" value="10">
       </div>
 
       <div class="btn-row">
         <button class="btn btn-primary" onclick="runInteg()">▶ Compute</button>
       </div>
+      <div class="nm-warn" id="i-warn"></div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Results</div>
       <div class="result-grid">
         <div class="result-cell">
-          <div class="result-label">TRAP RESULT</div>
+          <div class="result-label">TRAPEZOIDAL</div>
           <div class="result-number" style="font-size:1rem" id="i-trap-res">—</div>
         </div>
         <div class="result-cell">
-          <div class="result-label">SIMP RESULT</div>
+          <div class="result-label">SIMPSON</div>
           <div class="result-number" style="font-size:1rem" id="i-simp-res">—</div>
         </div>
         <div class="result-cell">
-          <div class="result-label">EXACT</div>
+          <div class="result-label" id="i-lab-ex">EXACT</div>
           <div class="result-number" style="font-size:1rem" id="i-exact-res">—</div>
         </div>
       </div>
@@ -845,29 +847,29 @@ tbody tr.diverged td { color: var(--red); }
       </div>
       <div class="export-row">
         <span>Export:</span>
-        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('integ')">⇩ .dat</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('i')">⇩ .dat</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Log</div>
-      <div class="log-box" id="i-log">Awaiting execution…</div>
+      <div class="log-box" id="i-log"></div>
     </div>
   </div>
 
   <div class="right-col">
     <div class="card">
-      <div class="card-title">Area Visualization</div>
-      <div class="plot-container" id="integ-plot" style="min-height:320px"></div>
+      <div class="card-title">How the Rule Fills the Area</div>
+      <div class="nm-plot" id="integ-plot" style="height:320px"></div>
     </div>
     <div class="two-plots">
       <div class="card">
         <div class="card-title">Error vs N (Convergence)</div>
-        <div class="plot-container" id="integ-conv-plot" style="min-height:240px"></div>
+        <div class="nm-plot" id="integ-conv-plot" style="height:240px"></div>
       </div>
       <div class="card">
-        <div class="card-title">Method Comparison</div>
-        <div class="plot-container" id="integ-compare-plot" style="min-height:240px"></div>
+        <div class="card-title">Error for This N</div>
+        <div class="nm-plot" id="integ-compare-plot" style="height:240px"></div>
       </div>
     </div>
   </div>
@@ -878,7 +880,7 @@ tbody tr.diverged td { color: var(--red); }
   <div>
     <div class="card">
       <div class="card-title">Problem Type</div>
-      <div class="method-chips">
+      <div class="method-chips" id="ode-type-chips">
         <button class="chip active" onclick="setODEType('ivp',this)">IVP</button>
         <button class="chip" onclick="setODEType('bvp',this)">BVP (FDM)</button>
         <button class="chip" onclick="setODEType('eigen',this)">Eigenvalue (Numerov)</button>
@@ -886,7 +888,10 @@ tbody tr.diverged td { color: var(--red); }
 
       <!-- IVP SECTION -->
       <div id="ode-ivp-section">
-        <div class="formula-box" id="ode-formula">$$y_{n+1} = y_n + h\,f(t_n,y_n)$$</div>
+        <div class="formula-box" id="ode-formula"></div>
+        <div class="preset-label">⚡ Presets</div>
+        <select class="preset-select" id="o-preset"></select>
+
 
         <div class="field">
           <label>dy/dt = f(t, y)</label>
@@ -895,25 +900,26 @@ tbody tr.diverged td { color: var(--red); }
         <div class="field">
           <label>Exact solution y(t) (optional)</label>
           <input id="o-exact" value="(2*t - 1 + 5*exp(-2*t))/4" placeholder="optional">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
         </div>
         <div class="range-row">
           <div class="field">
             <label>t₀</label>
-            <input id="o-t0" type="number" value="0" step="any">
+            <input id="o-t0" value="0">
           </div>
           <div class="field">
             <label>t_end</label>
-            <input id="o-tend" type="number" value="5" step="any">
+            <input id="o-tend" value="5">
           </div>
         </div>
         <div class="range-row">
           <div class="field">
             <label>y₀ (initial condition)</label>
-            <input id="o-y0" type="number" value="1" step="any">
+            <input id="o-y0" value="1">
           </div>
           <div class="field">
             <label>Step size h</label>
-            <input id="o-h" type="number" value="0.1" step="any">
+            <input id="o-h" value="0.1">
           </div>
         </div>
 
@@ -921,13 +927,17 @@ tbody tr.diverged td { color: var(--red); }
         <div class="ode-methods">
           <button class="chip active" id="ivp-euler-chip" onclick="toggleChip(this)">Euler</button>
           <button class="chip active" id="ivp-rk4-chip" onclick="toggleChip(this)">RK4</button>
-          <button class="chip" id="ivp-exact-chip" onclick="toggleChip(this)">Exact</button>
+          <button class="chip active" id="ivp-exact-chip" onclick="toggleChip(this)">Exact</button>
         </div>
       </div>
 
       <!-- BVP SECTION -->
       <div id="ode-bvp-section" style="display:none">
-        <div class="formula-box">$$y'' + p(x)y' + q(x)y = r(x)$$</div>
+        <div class="nm-eq">y″ + p(x)·y′ + q(x)·y = r(x)</div>
+        <div class="formula-box" id="bvp-formula"></div>
+        <div class="preset-label">⚡ Presets</div>
+        <select class="preset-select" id="b-preset"></select>
+
         <div class="field">
           <label>p(x) coefficient of y'</label>
           <input id="b-px" value="0" placeholder="e.g. 0">
@@ -939,18 +949,19 @@ tbody tr.diverged td { color: var(--red); }
         <div class="field">
           <label>r(x) right-hand side</label>
           <input id="b-rx" value="0" placeholder="e.g. 0">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
         </div>
         <div class="range-row">
-          <div class="field"><label>x = a (left)</label><input id="b-a" type="number" value="0" step="any"></div>
-          <div class="field"><label>x = b (right)</label><input id="b-b" type="number" value="1" step="any"></div>
+          <div class="field"><label>x = a (left)</label><input id="b-a" value="0"></div>
+          <div class="field"><label>x = b (right)</label><input id="b-b" value="1"></div>
         </div>
         <div class="range-row">
-          <div class="field"><label>y(a) BC</label><input id="b-ya" type="number" value="0" step="any"></div>
-          <div class="field"><label>y(b) BC</label><input id="b-yb" type="number" value="1" step="any"></div>
+          <div class="field"><label>y(a) BC</label><input id="b-ya" value="0"></div>
+          <div class="field"><label>y(b) BC</label><input id="b-yb" value="1"></div>
         </div>
         <div class="field">
           <label>Number of interior points N</label>
-          <input id="b-n" type="number" value="20" min="3" max="500">
+          <input id="b-n" value="20">
         </div>
         <div class="field">
           <label>Exact solution (optional)</label>
@@ -960,22 +971,26 @@ tbody tr.diverged td { color: var(--red); }
 
       <!-- EIGENVALUE SECTION -->
       <div id="ode-eigen-section" style="display:none">
-        <div class="formula-box">$$\psi'' = \bigl[V(x) - E\bigr]\psi$$</div>
+        <div class="formula-box" id="eig-formula"></div>
+        <div class="preset-label">⚡ Presets</div>
+        <select class="preset-select" id="e-preset"></select>
+
         <div class="field">
           <label>Potential V(x)</label>
           <input id="e-vx" value="x*x" placeholder="e.g. x*x (harmonic oscillator)">
+        <div class="nm-hint">Type 2x, x^2, sin(x), e^(-x), ln(x), sqrt(x), pi. Use a point for decimals.</div>
         </div>
         <div class="range-row">
-          <div class="field"><label>x min</label><input id="e-xmin" type="number" value="-5" step="any"></div>
-          <div class="field"><label>x max</label><input id="e-xmax" type="number" value="5" step="any"></div>
+          <div class="field"><label>x min</label><input id="e-xmin" value="-5"></div>
+          <div class="field"><label>x max</label><input id="e-xmax" value="5"></div>
         </div>
         <div class="range-row">
-          <div class="field"><label>Grid points N</label><input id="e-n" type="number" value="200" min="20"></div>
-          <div class="field"><label>Energy E guess</label><input id="e-E" type="number" value="1.0" step="any"></div>
+          <div class="field"><label>Grid intervals N</label><input id="e-n" value="200"></div>
+          <div class="field"><label>Only levels above E (optional)</label><input id="e-E" value="" placeholder="empty = all"></div>
         </div>
         <div class="field">
-          <label>Number of eigenstates to find</label>
-          <input id="e-nstates" type="number" value="4" min="1" max="10">
+          <label>Number of levels (1–10)</label>
+          <input id="e-nstates" value="4">
         </div>
       </div>
 
@@ -983,1183 +998,38 @@ tbody tr.diverged td { color: var(--red); }
       <div class="btn-row">
         <button class="btn btn-primary" onclick="runODE()">▶ Solve</button>
       </div>
+      <div class="nm-warn" id="o-warn"></div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Results</div>
-      <div id="ode-result-display" style="font-size:0.75rem;color:var(--text-mid)">Run solver to see results.</div>
+      <div id="ode-result-display" style="font-size:0.75rem;color:var(--text-mid)"></div>
       <div class="export-row" style="margin-top:8px">
         <span>Export:</span>
-        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('ode')">⇩ .dat</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;font-size:0.65rem" onclick="exportDat('o')">⇩ .dat</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-title">Log</div>
-      <div class="log-box" id="o-log">Awaiting execution…</div>
+      <div class="log-box" id="o-log"></div>
     </div>
   </div>
 
   <div class="right-col">
     <div class="card">
-      <div class="card-title">Solution Curves</div>
-      <div class="plot-container" id="ode-plot" style="min-height:340px"></div>
+      <div class="card-title">Solution</div>
+      <div class="nm-plot" id="ode-plot" style="height:340px"></div>
     </div>
     <div class="card">
-      <div class="card-title">Error / Residual</div>
-      <div class="plot-container" id="ode-error-plot" style="min-height:220px"></div>
+      <div class="card-title" id="ode-err-title">Error / Probability Density</div>
+      <div class="nm-plot" id="ode-error-plot" style="height:220px"></div>
     </div>
   </div>
 </div>
 
 <!-- ═══════════════════════════ JAVASCRIPT ═══════════════════════════ -->
-<script>
-/* ====================================================================
-   UTILITY — safe function parser & math helpers
-   ==================================================================== */
 
-const { sin, cos, tan, exp, log, log2, log10, sqrt, abs, PI, E,
-        pow, asin, acos, atan, atan2, cosh, sinh, tanh,
-        floor, ceil, round, sign, max, min } = Math;
-
-function safeF(expr) {
-  /* Build a compiled function from a user expression.
-     Variables available: x, t, y, E_eigen */
-  try {
-    return new Function('x','t','y','E_eigen',
-      `"use strict";
-       const {sin,cos,tan,exp,log,log2,log10,sqrt,abs,PI,E,
-              pow,asin,acos,atan,atan2,cosh,sinh,tanh,
-              floor,ceil,round,sign,max,min}=Math;
-       const heaviside = v => v>=0?1:0;
-       return (${expr});`);
-  } catch(e) {
-    return null;
-  }
-}
-
-function evalF(fn, x=0, t=0, y=0, Eig=0) {
-  if (!fn) return NaN;
-  try { return fn(x, t, y, Eig); }
-  catch(e) { return NaN; }
-}
-
-// Numerical derivative via central difference
-function numDeriv(fn, x, h=1e-5) {
-  return (evalF(fn, x+h) - evalF(fn, x-h)) / (2*h);
-}
-
-// Linspace
-function linspace(a, b, n) {
-  const arr = [];
-  const step = (b - a) / (n - 1);
-  for (let i = 0; i < n; i++) arr.push(a + i * step);
-  return arr;
-}
-
-// Plotly dark template
-const PLT = {
-  paper_bgcolor: 'rgba(0,0,0,0)',
-  plot_bgcolor: 'rgba(0,0,0,0)',
-  font: { family: "'JetBrains Mono', monospace", color: '#7a9bb5', size: 10 },
-  margin: { l:46, r:14, t:18, b:38 },
-  xaxis: { gridcolor: '#1e2d3d', zerolinecolor: '#2a4060', linecolor: '#1e2d3d',
-           tickfont: { size: 9 } },
-  yaxis: { gridcolor: '#1e2d3d', zerolinecolor: '#2a4060', linecolor: '#1e2d3d',
-           tickfont: { size: 9 } },
-  legend: { bgcolor: 'rgba(0,0,0,0.6)', bordercolor: '#1e2d3d', borderwidth: 1,
-            font: { size: 9 } },
-  modebar: { bgcolor: 'transparent', color: '#3d5a72', activecolor: '#00ff88' }
-};
-
-const PLT_CFG = { responsive: true, displaylogo: false,
-                  toImageButtonOptions: { format: 'png', scale: 2 } };
-
-function mkLayout(extra={}) {
-  return Object.assign({}, PLT, extra,
-    extra.xaxis ? { xaxis: Object.assign({}, PLT.xaxis, extra.xaxis) } : {},
-    extra.yaxis ? { yaxis: Object.assign({}, PLT.yaxis, extra.yaxis) } : {}
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────
-   LOG HELPER
-   ──────────────────────────────────────────────────────────────────── */
-function addLog(id, msg, cls='') {
-  const el = document.getElementById(id);
-  const line = document.createElement('div');
-  line.className = cls;
-  line.textContent = msg;
-  el.appendChild(line);
-  el.scrollTop = el.scrollHeight;
-}
-function clearLog(id) {
-  document.getElementById(id).innerHTML = '';
-}
-
-/* ────────────────────────────────────────────────────────────────────
-   TAB SWITCHING
-   ──────────────────────────────────────────────────────────────────── */
-function switchTab(name) {
-  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('panel-' + name).classList.add('active');
-  const btns = document.querySelectorAll('.tab-btn');
-  const names = ['roots','deriv','integ','ode','theory'];
-  btns[names.indexOf(name)].classList.add('active');
-}
-
-/* ────────────────────────────────────────────────────────────────────
-   STATUS HELPERS
-   ──────────────────────────────────────────────────────────────────── */
-function setStatus(id, msg, cls) {
-  document.getElementById(id).innerHTML =
-    `<span class="status-badge ${cls}">${msg}</span>`;
-}
-
-/* ────────────────────────────────────────────────────────────────────
-   GLOBAL DATA for export
-   ──────────────────────────────────────────────────────────────────── */
-const DATA = { roots: null, deriv: null, integ: null, ode: null };
-
-function exportDat(key) {
-  const d = DATA[key];
-  if (!d) { alert('Run the simulation first!'); return; }
-  const text = d.header + '\n' + d.rows.map(r => r.join('\t')).join('\n');
-  const blob = new Blob([text], { type: 'text/plain' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `numerical_${key}.dat`;
-  a.click();
-}
-
-/* ====================================================================
-   ██████╗  ██████╗  ██████╗ ████████╗███████╗
-   ██╔══██╗██╔═══██╗██╔═══██╗╚══██╔══╝██╔════╝
-   ██████╔╝██║   ██║██║   ██║   ██║   ███████╗
-   ██╔══██╗██║   ██║██║   ██║   ██║   ╚════██║
-   ██║  ██║╚██████╔╝╚██████╔╝   ██║   ███████║
-   ╚═╝  ╚═╝ ╚═════╝  ╚═════╝    ╚═╝   ╚══════╝
-   ROOT FINDING
-   ==================================================================== */
-
-let rootMethod = 'bisection';
-let animTimer = null;
-let animSteps = [];
-let animIdx = 0;
-
-const ROOT_FORMULAS = {
-  bisection: '$$x_{n+1} = \\dfrac{a_n+b_n}{2}$$',
-  newton:    '$$x_{n+1} = x_n - \\dfrac{f(x_n)}{f\'(x_n)}$$',
-  secant:    '$$x_{n+1} = x_n - f(x_n)\\cdot\\dfrac{x_n - x_{n-1}}{f(x_n)-f(x_{n-1})}$$'
-};
-
-function setRootMethod(m, el) {
-  rootMethod = m;
-  document.querySelectorAll('#panel-roots .chip').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
-  document.getElementById('roots-formula').innerHTML = ROOT_FORMULAS[m];
-  document.getElementById('r-dfx-field').style.display = m === 'newton' ? 'block' : 'none';
-  if (window.MathJax) MathJax.typesetPromise();
-}
-
-/* ── Bisection ── */
-function bisection(f, a, b, tol, maxIt) {
-  const steps = [];
-  if (evalF(f, a) * evalF(f, b) > 0)
-    return { steps, error: 'f(a) and f(b) must have opposite signs' };
-  let fa = evalF(f, a);
-  for (let n = 1; n <= maxIt; n++) {
-    const mid = (a + b) / 2;
-    const fm  = evalF(f, mid);
-    const err = Math.abs(b - a) / 2;
-    steps.push({ n, x: mid, fx: fm, err });
-    if (err < tol || fm === 0) { steps[steps.length-1].converged = true; break; }
-    if (fa * fm < 0) { b = mid; }
-    else { a = mid; fa = fm; }
-    if (n === maxIt) steps[steps.length-1].diverged = true;
-  }
-  return { steps };
-}
-
-/* ── Newton-Raphson ── */
-function newtonRaphson(f, dfExpr, x0, tol, maxIt) {
-  const steps = [];
-  let dfFn = dfExpr ? safeF(dfExpr) : null;
-  let x = x0;
-  for (let n = 1; n <= maxIt; n++) {
-    const fx = evalF(f, x);
-    const df = dfFn ? evalF(dfFn, x) : numDeriv(f, x);
-    if (Math.abs(df) < 1e-14) { steps[steps.length-1] && (steps[steps.length-1].diverged=true); break; }
-    const xn  = x - fx / df;
-    const err = Math.abs(xn - x);
-    steps.push({ n, x: xn, fx: evalF(f, xn), err });
-    if (err < tol) { steps[steps.length-1].converged = true; break; }
-    if (Math.abs(xn) > 1e10) { steps[steps.length-1].diverged = true; break; }
-    x = xn;
-    if (n === maxIt) steps[steps.length-1].diverged = true;
-  }
-  return { steps };
-}
-
-/* ── Secant ── */
-function secant(f, x0, x1, tol, maxIt) {
-  const steps = [];
-  let xa = x0, xb = x1;
-  for (let n = 1; n <= maxIt; n++) {
-    const fa = evalF(f, xa), fb = evalF(f, xb);
-    const denom = fb - fa;
-    if (Math.abs(denom) < 1e-14) { steps[steps.length-1] && (steps[steps.length-1].diverged=true); break; }
-    const xc  = xb - fb * (xb - xa) / denom;
-    const err = Math.abs(xc - xb);
-    steps.push({ n, x: xc, fx: evalF(f, xc), err });
-    if (err < tol) { steps[steps.length-1].converged = true; break; }
-    if (Math.abs(xc) > 1e10) { steps[steps.length-1].diverged = true; break; }
-    xa = xb; xb = xc;
-    if (n === maxIt) steps[steps.length-1].diverged = true;
-  }
-  return { steps };
-}
-
-function runRoots() {
-  clearLog('r-log');
-  const fx   = document.getElementById('r-fx').value;
-  const dfx  = document.getElementById('r-dfx').value;
-  const a    = parseFloat(document.getElementById('r-a').value);
-  const b    = parseFloat(document.getElementById('r-b').value);
-  const tol  = parseFloat(document.getElementById('r-tol').value);
-  const maxit= parseInt(document.getElementById('r-maxit').value);
-  const f    = safeF(fx);
-
-  if (!f) { addLog('r-log','❌ Cannot parse f(x)','log-err'); return; }
-
-  addLog('r-log', `Method: ${rootMethod.toUpperCase()}`, 'log-info');
-  addLog('r-log', `f(x) = ${fx}`, 'log-info');
-  addLog('r-log', `[a,b] = [${a}, ${b}]  tol=${tol}  maxIt=${maxit}`, 'log-info');
-
-  let result;
-  if (rootMethod === 'bisection') result = bisection(f, a, b, tol, maxit);
-  else if (rootMethod === 'newton') result = newtonRaphson(f, dfx, a, tol, maxit);
-  else result = secant(f, a, b, tol, maxit);
-
-  if (result.error) { addLog('r-log', '⚠ ' + result.error, 'log-warn'); return; }
-
-  const steps = result.steps;
-  const last  = steps[steps.length - 1];
-  const root  = last.x;
-  const iters = steps.length;
-  const conv  = last.converged;
-  const divg  = last.diverged;
-
-  // Results display
-  document.getElementById('r-res-root').textContent = root.toPrecision(10);
-  document.getElementById('r-res-froot').textContent = last.fx.toExponential(3);
-  document.getElementById('r-res-iter').textContent = iters;
-  setStatus('r-status', conv ? 'CONVERGED' : divg ? 'DIVERGED' : 'MAX ITERS',
-                         conv ? 'ok' : divg ? 'err' : 'warn');
-
-  if (conv) addLog('r-log', `✓ Converged to x = ${root.toPrecision(12)} in ${iters} iters`, 'log-ok');
-  else if (divg) addLog('r-log', `✗ Diverged at iter ${iters}`, 'log-err');
-  else addLog('r-log', `⚠ Max iterations reached`, 'log-warn');
-  addLog('r-log', `Final error: ${last.err.toExponential(4)}`);
-
-  // Table
-  const tbody = document.getElementById('r-tbody');
-  tbody.innerHTML = '';
-  steps.forEach(s => {
-    const tr = document.createElement('tr');
-    if (s.converged) tr.className = 'converged';
-    if (s.diverged)  tr.className = 'diverged';
-    tr.innerHTML = `<td>${s.n}</td><td>${s.x.toPrecision(8)}</td>
-                    <td>${s.fx.toExponential(4)}</td><td>${s.err.toExponential(4)}</td>`;
-    tbody.appendChild(tr);
-  });
-
-  // Export data
-  DATA.roots = {
-    header: `# Root Finding — ${rootMethod}\n# n\tx\tf(x)\terror`,
-    rows: steps.map(s => [s.n, s.x, s.fx, s.err])
-  };
-
-  // Plots
-  plotRoots(f, fx, a, b, steps, root);
-  plotRootsError(steps);
-}
-
-function plotRoots(f, fxStr, a, b, steps, root) {
-  // Function curve
-  const margin = Math.abs(b - a) * 0.3;
-  const xs = linspace(a - margin, b + margin, 400);
-  const ys = xs.map(x => evalF(f, x));
-
-  // Clamp for display
-  const ymax = Math.max(...ys.filter(isFinite));
-  const ymin = Math.min(...ys.filter(isFinite));
-  const span = ymax - ymin;
-
-  const traces = [
-    { x: xs, y: ys, type: 'scatter', mode: 'lines', name: `f(x) = ${fxStr}`,
-      line: { color: '#00ff88', width: 2 } },
-    { x: [xs[0], xs[xs.length-1]], y: [0,0], type: 'scatter', mode: 'lines',
-      line: { color: '#2a4060', width: 1, dash: 'dot' }, showlegend: false },
-    { x: steps.map(s=>s.x), y: steps.map(s=>s.fx), type: 'scatter',
-      mode: 'markers', name: 'Iterations',
-      marker: { color: steps.map((s,i) => `hsl(${120 - i*120/steps.length},80%,60%)`),
-                size: 6, symbol: 'circle' } },
-    { x: [root], y: [0], type: 'scatter', mode: 'markers', name: 'Root',
-      marker: { color: '#ff4560', size: 12, symbol: 'x', line: { width: 2, color: '#ff4560' } } }
-  ];
-
-  Plotly.newPlot('roots-plot', traces,
-    mkLayout({ xaxis: { title: 'x' }, yaxis: { title: 'f(x)', range: [ymin - span*0.2, ymax + span*0.2] } }),
-    PLT_CFG);
-}
-
-function plotRootsError(steps) {
-  const ns  = steps.map(s => s.n);
-  const ers = steps.map(s => Math.max(s.err, 1e-17));
-  Plotly.newPlot('roots-error-plot', [{
-    x: ns, y: ers, type: 'scatter', mode: 'lines+markers',
-    line: { color: '#ffb347', width: 2 },
-    marker: { color: '#ffb347', size: 5 },
-    name: 'Error'
-  }], mkLayout({
-    xaxis: { title: 'Iteration' },
-    yaxis: { title: 'Error', type: 'log' }
-  }), PLT_CFG);
-}
-
-/* ── Animation ── */
-function stopAnim() {
-  if (animTimer) { clearInterval(animTimer); animTimer = null; }
-}
-
-function animateRoots() {
-  stopAnim();
-  const fx   = document.getElementById('r-fx').value;
-  const dfx  = document.getElementById('r-dfx').value;
-  const a    = parseFloat(document.getElementById('r-a').value);
-  const b    = parseFloat(document.getElementById('r-b').value);
-  const tol  = parseFloat(document.getElementById('r-tol').value);
-  const maxit= parseInt(document.getElementById('r-maxit').value);
-  const speed= parseInt(document.getElementById('r-speed').value);
-  const f    = safeF(fx);
-  if (!f) return;
-
-  let result;
-  if (rootMethod === 'bisection') result = bisection(f, a, b, tol, maxit);
-  else if (rootMethod === 'newton') result = newtonRaphson(f, dfx, a, tol, maxit);
-  else result = secant(f, a, b, tol, maxit);
-  if (result.error) return;
-
-  animSteps = result.steps;
-  animIdx = 0;
-
-  const margin = Math.abs(b - a) * 0.3;
-  const xs = linspace(a - margin, b + margin, 400);
-  const ys = xs.map(x => evalF(f, x));
-
-  animTimer = setInterval(() => {
-    if (animIdx >= animSteps.length) { stopAnim(); return; }
-    const s = animSteps[animIdx];
-    const prev = animSteps.slice(0, animIdx + 1);
-
-    Plotly.react('roots-plot', [
-      { x: xs, y: ys, type: 'scatter', mode: 'lines', name: `f(x)`,
-        line: { color: '#00ff88', width: 2 } },
-      { x: [xs[0], xs[xs.length-1]], y: [0,0], type: 'scatter', mode: 'lines',
-        line: { color: '#2a4060', width: 1, dash: 'dot' }, showlegend: false },
-      { x: prev.map(p=>p.x), y: prev.map(p=>p.fx), type: 'scatter', mode: 'markers+lines',
-        name: 'Path', marker: { color: '#ffb347', size: 5 },
-        line: { color: '#ffb347', width: 1, dash: 'dash' } },
-      { x: [s.x], y: [s.fx], type: 'scatter', mode: 'markers', name: `Step ${s.n}`,
-        marker: { color: '#ff4560', size: 12, symbol: 'circle',
-                  line: { color: '#ff4560', width: 2 } } }
-    ], mkLayout({ xaxis: { title: 'x' }, yaxis: { title: 'f(x)' } }), PLT_CFG);
-
-    animIdx++;
-  }, speed);
-}
-
-document.getElementById('r-speed').addEventListener('input', function() {
-  document.getElementById('r-speed-label').textContent = this.value + ' ms';
-});
-
-/* ====================================================================
-   DERIVATIVES
-   ==================================================================== */
-
-let derivMethod = 'forward';
-const DERIV_FORMULAS = {
-  forward:  "$$f'(x) \\approx \\frac{f(x+h)-f(x)}{h}$$",
-  backward: "$$f'(x) \\approx \\frac{f(x)-f(x-h)}{h}$$",
-  central:  "$$f'(x) \\approx \\frac{f(x+h)-f(x-h)}{2h}$$",
-  second:   "$$f''(x) \\approx \\frac{f(x+h)-2f(x)+f(x-h)}{h^2}$$"
-};
-
-function setDerivMethod(m, el) {
-  derivMethod = m;
-  document.querySelectorAll('#panel-deriv .chip').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
-  document.getElementById('deriv-formula').innerHTML = DERIV_FORMULAS[m];
-  if (window.MathJax) MathJax.typesetPromise();
-}
-
-function numericalDerivative(f, x, h, method) {
-  const fx   = evalF(f, x);
-  const fxph = evalF(f, x + h);
-  const fxmh = evalF(f, x - h);
-  switch(method) {
-    case 'forward':  return (fxph - fx) / h;
-    case 'backward': return (fx - fxmh) / h;
-    case 'central':  return (fxph - fxmh) / (2 * h);
-    case 'second':   return (fxph - 2*fx + fxmh) / (h * h);
-  }
-}
-
-function runDeriv() {
-  clearLog('d-log');
-  const fx   = document.getElementById('d-fx').value;
-  const dfx  = document.getElementById('d-dfx').value;
-  const x0   = parseFloat(document.getElementById('d-x0').value);
-  const h    = parseFloat(document.getElementById('d-h').value);
-  const a    = parseFloat(document.getElementById('d-a').value);
-  const b    = parseFloat(document.getElementById('d-b').value);
-  const f    = safeF(fx);
-  const dfFn = dfx.trim() ? safeF(dfx) : null;
-
-  if (!f) { addLog('d-log','❌ Cannot parse f(x)','log-err'); return; }
-
-  const numVal = numericalDerivative(f, x0, h, derivMethod);
-  const anaVal = dfFn ? evalF(dfFn, x0) : NaN;
-  const errVal = isFinite(anaVal) ? Math.abs(numVal - anaVal) : NaN;
-
-  document.getElementById('d-num').textContent = numVal.toPrecision(8);
-  document.getElementById('d-ana').textContent = isFinite(anaVal) ? anaVal.toPrecision(8) : 'N/A';
-  document.getElementById('d-err').textContent = isFinite(errVal) ? errVal.toExponential(4) : 'N/A';
-
-  addLog('d-log', `Method: ${derivMethod.toUpperCase()}`, 'log-info');
-  addLog('d-log', `f(x) = ${fx}  at x = ${x0}`, 'log-info');
-  addLog('d-log', `h = ${h}`, 'log-info');
-  addLog('d-log', `Numerical f'(x₀) = ${numVal.toPrecision(10)}`, 'log-ok');
-  if (isFinite(anaVal)) {
-    addLog('d-log', `Analytical f'(x₀) = ${anaVal.toPrecision(10)}`);
-    addLog('d-log', `Absolute error = ${errVal.toExponential(4)}`);
-  }
-
-  // Main curve plot
-  const xs = linspace(a, b, 400);
-  const ys = xs.map(x => evalF(f, x));
-  // Derivative curve (central always for visual)
-  const dys = xs.map(x => (evalF(f,x+1e-5)-evalF(f,x-1e-5))/(2e-5));
-  // Analytical derivative
-  const adys = dfFn ? xs.map(x => evalF(dfFn, x)) : null;
-
-  const traces = [
-    { x: xs, y: ys, type:'scatter', mode:'lines', name:`f(x)`,
-      line:{color:'#00ff88',width:2} },
-    { x: xs, y: dys, type:'scatter', mode:'lines', name:`f'(x) numerical`,
-      line:{color:'#ffb347',width:2,dash:'dash'} }
-  ];
-  if (adys) traces.push({ x: xs, y: adys, type:'scatter', mode:'lines', name:`f'(x) analytical`,
-    line:{color:'#00d4ff',width:1.5} });
-  // Mark x0
-  traces.push({ x:[x0], y:[numVal], type:'scatter', mode:'markers', name:`f'(x₀)`,
-    marker:{color:'#ff4560',size:10,symbol:'diamond'} });
-
-  Plotly.newPlot('deriv-plot', traces,
-    mkLayout({ xaxis:{title:'x'}, yaxis:{title:'value'} }), PLT_CFG);
-
-  // Error vs h plot (log-log)
-  const hs = [];
-  for (let e = -1; e >= -10; e -= 0.25) hs.push(Math.pow(10, e));
-  const errs = {forward:[], backward:[], central:[], second:[]};
-  hs.forEach(hh => {
-    ['forward','backward','central','second'].forEach(m => {
-      const nv = numericalDerivative(f, x0, hh, m);
-      if (dfFn) errs[m].push(Math.max(Math.abs(nv - (m==='second'
-        ? evalF(safeF(`(${dfx})`), x0) // approximate; just show numerical for 2nd
-        : evalF(dfFn, x0))), 1e-17));
-      else errs[m].push(null);
-    });
-  });
-
-  if (dfFn) {
-    Plotly.newPlot('deriv-error-plot', [
-      { x:hs, y:errs.forward,  mode:'lines', name:'Forward',  line:{color:'#c678dd'} },
-      { x:hs, y:errs.backward, mode:'lines', name:'Backward', line:{color:'#ffb347'} },
-      { x:hs, y:errs.central,  mode:'lines', name:'Central',  line:{color:'#00ff88',width:2} },
-    ], mkLayout({ xaxis:{title:'h',type:'log'}, yaxis:{title:'|Error|',type:'log'} }), PLT_CFG);
-  } else {
-    Plotly.newPlot('deriv-error-plot', [{
-      x:[0], y:[0], type:'scatter', mode:'markers', name:'Provide f\'(x) for error plot'
-    }], mkLayout({ xaxis:{title:'h'}, yaxis:{title:'|Error|'} }), PLT_CFG);
-  }
-
-  // All methods comparison at x0 — 1st derivative methods vs analytical
-  // The "second" chip computes f''(x) which is a different quantity; handle separately
-  const methods1st = ['forward','backward','central'];
-  const vals1st = methods1st.map(m => numericalDerivative(f, x0, h, m));
-  const val2nd  = numericalDerivative(f, x0, h, 'second');
-
-  const barLabels = [...methods1st.map(m => m.charAt(0).toUpperCase()+m.slice(1))];
-  const barVals   = [...vals1st];
-  const barColors = ['#c678dd','#ffb347','#00ff88'];
-
-  // If analytical f'(x0) is known, append it
-  if (dfFn && isFinite(anaVal)) {
-    barLabels.push('Analytical');
-    barVals.push(anaVal);
-    barColors.push('#00d4ff');
-  }
-
-  // Errors relative to analytical (or relative differences between methods)
-  const errBars = barVals.map((v, i) => {
-    if (dfFn && isFinite(anaVal) && barLabels[i] !== 'Analytical')
-      return Math.abs(v - anaVal);
-    return null;
-  });
-
-  const hasErrData = errBars.some(e => e !== null);
-
-  Plotly.newPlot('deriv-compare-plot', [
-    {
-      x: barLabels, y: barVals,
-      type: 'bar', name: "f'(x₀)",
-      marker: { color: barColors },
-      text: barVals.map(v => isFinite(v) ? v.toPrecision(7) : 'NaN'),
-      textposition: 'outside',
-      textfont: { size: 9, color: '#7a9bb5' }
-    },
-    ...(hasErrData ? [{
-      x: barLabels.filter((_,i) => errBars[i] !== null),
-      y: errBars.filter(e => e !== null),
-      type: 'bar', name: '|Error|',
-      yaxis: 'y2',
-      marker: { color: '#ff456044', line: { color: '#ff4560', width: 1 } },
-      text: errBars.filter(e=>e!==null).map(e => e.toExponential(2)),
-      textposition: 'outside',
-      textfont: { size: 8, color: '#ff4560' }
-    }] : []),
-    // 2nd derivative annotation as a separate scatter point
-    {
-      x: ['Central (2nd)'], y: [val2nd],
-      type: 'bar', name: "f''(x₀)",
-      marker: { color: '#3d8a6644' , line: { color: '#00d4ff88', width: 1 } },
-      text: [isFinite(val2nd) ? val2nd.toPrecision(6) : 'NaN'],
-      textposition: 'outside',
-      textfont: { size: 9, color: '#00d4ff' }
-    }
-  ], mkLayout({
-    barmode: 'group',
-    xaxis: { title: 'Method' },
-    yaxis: { title: "f'(x₀)" },
-    yaxis2: hasErrData ? { title: '|Error vs Analytical|', overlaying: 'y', side: 'right',
-      type: 'log', showgrid: false, tickfont:{size:9,color:'#ff4560'}, color:'#ff4560' } : {}
-  }), PLT_CFG);
-
-  DATA.deriv = {
-    header: `# Numerical Derivatives at x0=${x0}, h=${h}\n# method\tvalue\terror`,
-    rows: [
-      ...methods1st.map((m,i) => [m, vals1st[i], isFinite(anaVal)?Math.abs(vals1st[i]-anaVal):'N/A']),
-      ['central_2nd', val2nd, 'N/A (different quantity)']
-    ]
-  };
-}
-
-/* ====================================================================
-   INTEGRATION
-   ==================================================================== */
-
-let integMethod = 'trap';
-
-const INTEG_FORMULAS = {
-  trap:    "$$\\int_a^b f\\,dx \\approx \\frac{h}{2}\\bigl[f(a)+2\\textstyle\\sum_{i=1}^{n-1}f(x_i)+f(b)\\bigr]$$",
-  simpson: "$$\\int_a^b f\\,dx \\approx \\frac{h}{3}\\bigl[f(a)+4f(x_1)+2f(x_2)+\\cdots+f(b)\\bigr]$$",
-  both:    "$$\\text{Trapezoid} \\quad \\&\\quad \\text{Simpson}$$"
-};
-
-function setIntegMethod(m, el) {
-  integMethod = m;
-  document.querySelectorAll('#panel-integ .chip').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
-  document.getElementById('integ-formula').innerHTML = INTEG_FORMULAS[m];
-  if (window.MathJax) MathJax.typesetPromise();
-}
-
-/* Trapezoidal rule */
-function trapezoidal(f, a, b, n) {
-  const h = (b - a) / n;
-  let s = evalF(f, a) + evalF(f, b);
-  for (let i = 1; i < n; i++) s += 2 * evalF(f, a + i * h);
-  return h * s / 2;
-}
-
-/* Simpson's 1/3 rule — n must be even */
-function simpsons(f, a, b, n) {
-  if (n % 2 !== 0) n++;
-  const h = (b - a) / n;
-  let s = evalF(f, a) + evalF(f, b);
-  for (let i = 1; i < n; i++) {
-    s += (i % 2 === 0 ? 2 : 4) * evalF(f, a + i * h);
-  }
-  return h * s / 3;
-}
-
-function runInteg() {
-  clearLog('i-log');
-  const fx    = document.getElementById('i-fx').value;
-  const exact = document.getElementById('i-exact').value.trim();
-  const a     = parseFloat(document.getElementById('i-a').value);
-  const b     = parseFloat(document.getElementById('i-b').value);
-  let n       = parseInt(document.getElementById('i-n').value);
-  const f     = safeF(fx);
-
-  if (!f) { addLog('i-log','❌ Cannot parse f(x)','log-err'); return; }
-  if (a >= b) { addLog('i-log','⚠ a must be < b','log-warn'); return; }
-
-  const trapRes = trapezoidal(f, a, b, n);
-  let simpN = n % 2 === 0 ? n : n + 1;
-  const simpRes = simpsons(f, a, b, simpN);
-
-  // Exact value
-  let exactVal = NaN;
-  if (exact) {
-    const antiFn = safeF(exact);
-    if (antiFn) exactVal = evalF(antiFn, b) - evalF(antiFn, a);
-  }
-
-  document.getElementById('i-trap-res').textContent = trapRes.toPrecision(8);
-  document.getElementById('i-simp-res').textContent = simpRes.toPrecision(8);
-  document.getElementById('i-exact-res').textContent = isFinite(exactVal) ? exactVal.toPrecision(8) : 'N/A';
-  document.getElementById('i-trap-err').textContent = isFinite(exactVal) ? Math.abs(trapRes-exactVal).toExponential(3) : 'N/A';
-  document.getElementById('i-simp-err').textContent = isFinite(exactVal) ? Math.abs(simpRes-exactVal).toExponential(3) : 'N/A';
-  document.getElementById('i-n-disp').textContent = n;
-
-  addLog('i-log', `f(x) = ${fx}`, 'log-info');
-  addLog('i-log', `∫ from ${a} to ${b} with N=${n}`, 'log-info');
-  addLog('i-log', `Trapezoid = ${trapRes.toPrecision(12)}`, 'log-ok');
-  addLog('i-log', `Simpson   = ${simpRes.toPrecision(12)}`, 'log-ok');
-  if (isFinite(exactVal)) {
-    addLog('i-log', `Exact     = ${exactVal.toPrecision(12)}`);
-    addLog('i-log', `Trap err  = ${Math.abs(trapRes-exactVal).toExponential(4)}`);
-    addLog('i-log', `Simp err  = ${Math.abs(simpRes-exactVal).toExponential(4)}`);
-  }
-
-  // Visualization
-  const xs = linspace(a, b, 600);
-  const ys = xs.map(x => evalF(f, x));
-
-  // Partition bars for trapezoidal (show up to 50 bars)
-  const showN = Math.min(n, 60);
-  const bh = (b - a) / showN;
-  const barX = [], barY = [];
-  for (let i = 0; i <= showN; i++) {
-    const xi = a + i * bh;
-    barX.push(xi, xi);
-    barY.push(0, evalF(f, xi));
-    if (i < showN) { barX.push(xi, a+(i+1)*bh); barY.push(evalF(f,xi), evalF(f,xi)); }
-  }
-
-  Plotly.newPlot('integ-plot', [
-    // Shaded area
-    { x: xs, y: ys, fill: 'tozeroy', fillcolor: 'rgba(0,255,136,0.08)',
-      type: 'scatter', mode: 'none', name: 'Area', showlegend: true },
-    // Function curve
-    { x: xs, y: ys, type: 'scatter', mode: 'lines', name: `f(x) = ${fx}`,
-      line: { color: '#00ff88', width: 2.5 } },
-    // Trap lines
-    { x: barX, y: barY, type: 'scatter', mode: 'lines', name: 'Partitions',
-      line: { color: '#ffb34766', width: 1 } }
-  ], mkLayout({ xaxis:{title:'x'}, yaxis:{title:'f(x)'} }), PLT_CFG);
-
-  // Convergence plot
-  const Ns = [2,4,8,16,32,64,128,256,512].filter(v => v <= 2000);
-  const trapErrs = [], simpErrs = [];
-  Ns.forEach(Ni => {
-    const tr = trapezoidal(f, a, b, Ni);
-    const si = simpsons(f, a, b, Ni % 2 === 0 ? Ni : Ni+1);
-    if (isFinite(exactVal)) {
-      trapErrs.push(Math.max(Math.abs(tr - exactVal), 1e-17));
-      simpErrs.push(Math.max(Math.abs(si - exactVal), 1e-17));
-    } else {
-      trapErrs.push(Math.abs(tr));
-      simpErrs.push(Math.abs(si));
-    }
-  });
-
-  Plotly.newPlot('integ-conv-plot', [
-    { x:Ns, y:trapErrs, type:'scatter', mode:'lines+markers', name:'Trapezoid',
-      line:{color:'#ffb347'}, marker:{size:4} },
-    { x:Ns, y:simpErrs, type:'scatter', mode:'lines+markers', name:'Simpson',
-      line:{color:'#00ff88'}, marker:{size:4} }
-  ], mkLayout({
-    xaxis:{title:'N', type:'log'},
-    yaxis:{title: isFinite(exactVal)?'|Error|':'Value', type:'log'}
-  }), PLT_CFG);
-
-  // Method comparison bar
-  Plotly.newPlot('integ-compare-plot', [{
-    x: ['Trapezoid', "Simpson's"],
-    y: [trapRes, simpRes],
-    type: 'bar',
-    marker: { color: ['#ffb347','#00ff88'] },
-    text: [trapRes.toPrecision(6), simpRes.toPrecision(6)],
-    textposition: 'outside'
-  }].concat(isFinite(exactVal) ? [{
-    x: ['Exact'], y: [exactVal], type: 'bar',
-    marker: { color: ['#00d4ff'] },
-    text: [exactVal.toPrecision(6)], textposition: 'outside'
-  }] : []), mkLayout({ yaxis:{title:'Integral value'} }), PLT_CFG);
-
-  DATA.integ = {
-    header: `# Numerical Integration\n# N\tTrapezoid\tSimpson\tExact`,
-    rows: Ns.map((Ni,i) => [Ni, trapezoidal(f,a,b,Ni), simpsons(f,a,b,Ni%2===0?Ni:Ni+1), exactVal])
-  };
-}
-
-/* ====================================================================
-   DIFFERENTIAL EQUATIONS
-   ==================================================================== */
-
-let odeType = 'ivp';
-
-function setODEType(type, el) {
-  odeType = type;
-  document.querySelectorAll('#panel-ode .chip:not(.ode-methods .chip)').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
-  ['ivp','bvp','eigen'].forEach(t => {
-    document.getElementById(`ode-${t}-section`).style.display = t === type ? 'block' : 'none';
-  });
-}
-
-function toggleChip(el) {
-  el.classList.toggle('active');
-}
-
-/* ── Euler Method ── */
-function eulerSolve(f, t0, tend, y0, h) {
-  const ts = [t0], ys = [y0];
-  let t = t0, y = y0;
-  while (t < tend - h*0.001) {
-    const k = evalF(f, 0, t, y);
-    y = y + h * k;
-    t = t + h;
-    ts.push(t); ys.push(y);
-    if (!isFinite(y) || Math.abs(y) > 1e12) break;
-  }
-  return { ts, ys };
-}
-
-/* ── Runge-Kutta 4 ── */
-function rk4Solve(f, t0, tend, y0, h) {
-  const ts = [t0], ys = [y0];
-  let t = t0, y = y0;
-  while (t < tend - h*0.001) {
-    const k1 = evalF(f, 0, t,       y);
-    const k2 = evalF(f, 0, t+h/2,   y + h*k1/2);
-    const k3 = evalF(f, 0, t+h/2,   y + h*k2/2);
-    const k4 = evalF(f, 0, t+h,     y + h*k3);
-    y = y + h*(k1 + 2*k2 + 2*k3 + k4)/6;
-    t = t + h;
-    ts.push(t); ys.push(y);
-    if (!isFinite(y) || Math.abs(y) > 1e12) break;
-  }
-  return { ts, ys };
-}
-
-/* ── Finite Difference Method for BVP ──
-   Solves: y'' + p(x)y' + q(x)y = r(x), y(a)=ya, y(b)=yb
-   Using Thomas algorithm for tridiagonal system */
-function fdmBVP(pFn, qFn, rFn, a, b, ya, yb, n) {
-  const h = (b - a) / (n + 1);
-  const xs = [];
-  for (let i = 1; i <= n; i++) xs.push(a + i*h);
-
-  // Build tridiagonal system A*y = rhs
-  const lower = [], diag = [], upper = [], rhs = [];
-
-  for (let i = 0; i < n; i++) {
-    const xi = xs[i];
-    const p = evalF(pFn, xi), q = evalF(qFn, xi), r = evalF(rFn, xi);
-    diag.push(-(2 - h*h*q));
-    lower.push(1 + h*p/2);   // a_i
-    upper.push(1 - h*p/2);   // c_i
-    rhs.push(-h*h*r);
-  }
-  // Boundary adjustments
-  rhs[0]   -= lower[0] * ya;
-  rhs[n-1] -= upper[n-1] * yb;
-
-  // Thomas (TDMA) algorithm
-  const c2 = new Array(n), d2 = new Array(n);
-  c2[0] = upper[0] / diag[0];
-  d2[0] = rhs[0]   / diag[0];
-  for (let i = 1; i < n; i++) {
-    const m = diag[i] - lower[i]*c2[i-1];
-    c2[i] = upper[i] / m;
-    d2[i] = (rhs[i] - lower[i]*d2[i-1]) / m;
-  }
-  const ys = new Array(n);
-  ys[n-1] = d2[n-1];
-  for (let i = n-2; i >= 0; i--) ys[i] = d2[i] - c2[i]*ys[i+1];
-
-  const fullX = [a, ...xs, b];
-  const fullY = [ya, ...ys, yb];
-  return { xs: fullX, ys: fullY };
-}
-
-/* ── Numerov Method for eigenvalue (Schrödinger-like) ──
-   ψ''(x) = [V(x) - E] ψ(x)   with ψ(xmin)=ψ(xmax)=0
-   Uses shooting method to find eigenvalues */
-function numerovSolve(vFn, xmin, xmax, N, E) {
-  const h = (xmax - xmin) / N;
-  const xs = [];
-  for (let i = 0; i <= N; i++) xs.push(xmin + i*h);
-  const psi = new Array(N+1).fill(0);
-  psi[0] = 0;
-  psi[1] = 1e-5; // small start
-
-  const f = (x) => evalF(vFn, x) - E;
-
-  for (let i = 1; i < N; i++) {
-    const f0 = f(xs[i-1]), f1 = f(xs[i]), f2 = f(xs[i+1]);
-    psi[i+1] = (2*psi[i]*(1 - 5*h*h*f1/12) - psi[i-1]*(1 + h*h*f0/12))
-               / (1 + h*h*f2/12);
-    if (Math.abs(psi[i+1]) > 1e10) {
-      // Normalize to avoid overflow
-      const scale = Math.abs(psi[i+1]);
-      for (let j = 0; j <= i+1; j++) psi[j] /= scale;
-    }
-  }
-
-  // Normalize wavefunction
-  let norm = 0;
-  for (let i = 0; i < N; i++) norm += (psi[i]*psi[i] + psi[i+1]*psi[i+1])/2 * h;
-  const A = Math.sqrt(norm > 0 ? norm : 1);
-  return { xs, psi: psi.map(p => p/A), boundary: psi[N] };
-}
-
-/* Find eigenvalue by bisection on boundary condition */
-function findEigenvalue(vFn, xmin, xmax, N, Emin, Emax, tol=1e-6) {
-  let fa = numerovSolve(vFn, xmin, xmax, N, Emin).boundary;
-  let fb = numerovSolve(vFn, xmin, xmax, N, Emax).boundary;
-  if (fa * fb > 0) return null;
-  for (let i = 0; i < 60; i++) {
-    const Em = (Emin + Emax) / 2;
-    const fm = numerovSolve(vFn, xmin, xmax, N, Em).boundary;
-    if (Math.abs(fm) < tol || (Emax - Emin)/2 < tol) return Em;
-    if (fa * fm < 0) { Emax = Em; fb = fm; }
-    else { Emin = Em; fa = fm; }
-  }
-  return (Emin + Emax) / 2;
-}
-
-function runODE() {
-  clearLog('o-log');
-  if (odeType === 'ivp') runIVP();
-  else if (odeType === 'bvp') runBVP();
-  else runEigen();
-}
-
-function runIVP() {
-  const fExpr  = document.getElementById('o-ft').value;
-  const exExpr = document.getElementById('o-exact').value.trim();
-  const t0     = parseFloat(document.getElementById('o-t0').value);
-  const tend   = parseFloat(document.getElementById('o-tend').value);
-  const y0     = parseFloat(document.getElementById('o-y0').value);
-  const h      = parseFloat(document.getElementById('o-h').value);
-  const f      = safeF(fExpr);
-
-  if (!f) { addLog('o-log','❌ Cannot parse f(t,y)','log-err'); return; }
-  addLog('o-log', `dy/dt = ${fExpr}`, 'log-info');
-  addLog('o-log', `t∈[${t0},${tend}]  y₀=${y0}  h=${h}`, 'log-info');
-
-  const eulerActive = document.getElementById('ivp-euler-chip').classList.contains('active');
-  const rk4Active   = document.getElementById('ivp-rk4-chip').classList.contains('active');
-  const exactActive = document.getElementById('ivp-exact-chip').classList.contains('active');
-  const exFn = exExpr ? safeF(exExpr.replace(/\bt\b/g,'x')) : null;
-
-  const traces = [];
-  let eulerData, rk4Data;
-
-  if (eulerActive) {
-    eulerData = eulerSolve(f, t0, tend, y0, h);
-    addLog('o-log', `Euler: ${eulerData.ts.length} steps`, 'log-ok');
-    traces.push({ x: eulerData.ts, y: eulerData.ys, type:'scatter', mode:'lines',
-      name:'Euler', line:{color:'#ffb347',width:2,dash:'dash'} });
-  }
-
-  if (rk4Active) {
-    rk4Data = rk4Solve(f, t0, tend, y0, h);
-    addLog('o-log', `RK4: ${rk4Data.ts.length} steps`, 'log-ok');
-    traces.push({ x: rk4Data.ts, y: rk4Data.ys, type:'scatter', mode:'lines',
-      name:'RK4', line:{color:'#00ff88',width:2.5} });
-  }
-
-  let exactTs, exactYs;
-  if (exactActive && exFn) {
-    exactTs = linspace(t0, tend, 400);
-    exactYs = exactTs.map(t => evalF(exFn, t));
-    traces.push({ x: exactTs, y: exactYs, type:'scatter', mode:'lines',
-      name:'Exact', line:{color:'#00d4ff',width:1.5} });
-  }
-
-  if (traces.length === 0) { addLog('o-log','⚠ Select at least one method','log-warn'); return; }
-
-  Plotly.newPlot('ode-plot', traces,
-    mkLayout({ xaxis:{title:'t'}, yaxis:{title:'y(t)'} }), PLT_CFG);
-
-  // Error plot
-  const errTraces = [];
-  if (exactActive && exFn) {
-    if (eulerActive && eulerData) {
-      const errs = eulerData.ts.map((t,i) => Math.abs(eulerData.ys[i] - evalF(exFn,t)));
-      errTraces.push({ x: eulerData.ts, y: errs, mode:'lines', name:'Euler Error',
-        line:{color:'#ffb347'} });
-    }
-    if (rk4Active && rk4Data) {
-      const errs = rk4Data.ts.map((t,i) => Math.abs(rk4Data.ys[i] - evalF(exFn,t)));
-      errTraces.push({ x: rk4Data.ts, y: errs, mode:'lines', name:'RK4 Error',
-        line:{color:'#00ff88'} });
-    }
-  } else {
-    // Phase plot or step variation
-    if (eulerActive && rk4Active && eulerData && rk4Data) {
-      const minLen = Math.min(eulerData.ts.length, rk4Data.ts.length);
-      const diff = [];
-      for (let i = 0; i < minLen; i++)
-        diff.push(Math.abs(eulerData.ys[i] - rk4Data.ys[i]));
-      errTraces.push({ x: eulerData.ts.slice(0,minLen), y: diff, mode:'lines',
-        name:'|Euler-RK4|', line:{color:'#c678dd'} });
-    }
-  }
-
-  if (errTraces.length > 0) {
-    Plotly.newPlot('ode-error-plot', errTraces,
-      mkLayout({ xaxis:{title:'t'}, yaxis:{title:'|Error|', type:'log'} }), PLT_CFG);
-  } else {
-    Plotly.purge('ode-error-plot');
-  }
-
-  const finalT = rk4Active && rk4Data ? rk4Data.ts[rk4Data.ts.length-1] : null;
-  const finalY = rk4Active && rk4Data ? rk4Data.ys[rk4Data.ys.length-1] : null;
-  document.getElementById('ode-result-display').innerHTML =
-    `<div style="color:var(--phosphor)">IVP Solved</div>
-     ${finalY !== null ? `<div>RK4 y(${finalT.toFixed(4)}) = <b>${finalY.toPrecision(8)}</b></div>` : ''}
-     ${exFn && rk4Active && rk4Data ? `<div>Final error: ${Math.abs(rk4Data.ys[rk4Data.ys.length-1]-evalF(exFn,rk4Data.ts[rk4Data.ts.length-1])).toExponential(4)}</div>` : ''}`;
-
-  DATA.ode = rk4Active && rk4Data ? {
-    header: `# IVP Solution\n# t\tEuler_y\tRK4_y`,
-    rows: rk4Data.ts.map((t,i) => [t,
-      eulerActive && eulerData && eulerData.ys[i] !== undefined ? eulerData.ys[i] : 'N/A',
-      rk4Data.ys[i]])
-  } : null;
-}
-
-function runBVP() {
-  const pExpr = document.getElementById('b-px').value;
-  const qExpr = document.getElementById('b-qx').value;
-  const rExpr = document.getElementById('b-rx').value;
-  const a     = parseFloat(document.getElementById('b-a').value);
-  const b     = parseFloat(document.getElementById('b-b').value);
-  const ya    = parseFloat(document.getElementById('b-ya').value);
-  const yb    = parseFloat(document.getElementById('b-yb').value);
-  const n     = parseInt(document.getElementById('b-n').value);
-  const exExpr= document.getElementById('b-exact').value.trim();
-
-  const pFn = safeF(pExpr), qFn = safeF(qExpr), rFn = safeF(rExpr);
-  if (!pFn || !qFn || !rFn) { addLog('o-log','❌ Cannot parse coefficients','log-err'); return; }
-
-  addLog('o-log', `BVP: y''+${pExpr}*y'+${qExpr}*y=${rExpr}`, 'log-info');
-  addLog('o-log', `[${a},${b}]  y(a)=${ya}  y(b)=${yb}  N=${n}`, 'log-info');
-
-  const sol = fdmBVP(pFn, qFn, rFn, a, b, ya, yb, n);
-  addLog('o-log', `FDM solved with ${n} interior points`, 'log-ok');
-
-  const traces = [
-    { x: sol.xs, y: sol.ys, type:'scatter', mode:'lines+markers',
-      name:'FDM Solution', line:{color:'#00ff88',width:2.5}, marker:{size:3} }
-  ];
-
-  let exactYs = null;
-  if (exExpr) {
-    const exFn = safeF(exExpr.replace(/\bx\b/g,'x'));
-    if (exFn) {
-      exactYs = sol.xs.map(x => evalF(exFn, x));
-      traces.push({ x: sol.xs, y: exactYs, type:'scatter', mode:'lines',
-        name:'Exact', line:{color:'#00d4ff',width:1.5,dash:'dot'} });
-    }
-  }
-
-  Plotly.newPlot('ode-plot', traces,
-    mkLayout({ xaxis:{title:'x'}, yaxis:{title:'y(x)'} }), PLT_CFG);
-
-  if (exactYs) {
-    const errs = sol.ys.map((y,i) => Math.max(Math.abs(y - exactYs[i]),1e-17));
-    Plotly.newPlot('ode-error-plot', [{
-      x: sol.xs, y: errs, mode:'lines', name:'|Error|',
-      line:{color:'#ff4560'}, fill:'tozeroy', fillcolor:'rgba(255,69,96,0.1)'
-    }], mkLayout({ xaxis:{title:'x'}, yaxis:{title:'|Error|',type:'log'} }), PLT_CFG);
-    const maxErr = Math.max(...errs);
-    addLog('o-log', `Max error vs exact: ${maxErr.toExponential(4)}`, 'log-ok');
-  }
-
-  document.getElementById('ode-result-display').innerHTML =
-    `<div style="color:var(--phosphor)">BVP Solved via FDM</div>
-     <div>Points: ${sol.xs.length}  Interior: ${n}</div>`;
-
-  DATA.ode = {
-    header: `# BVP FDM Solution\n# x\ty_fdm\ty_exact`,
-    rows: sol.xs.map((x,i) => [x, sol.ys[i], exactYs ? exactYs[i] : 'N/A'])
-  };
-}
-
-function runEigen() {
-  const vExpr = document.getElementById('e-vx').value;
-  const xmin  = parseFloat(document.getElementById('e-xmin').value);
-  const xmax  = parseFloat(document.getElementById('e-xmax').value);
-  const N     = parseInt(document.getElementById('e-n').value);
-  const nStates= parseInt(document.getElementById('e-nstates').value);
-  const vFn   = safeF(vExpr);
-
-  if (!vFn) { addLog('o-log','❌ Cannot parse V(x)','log-err'); return; }
-  addLog('o-log', `Numerov method for V(x) = ${vExpr}`, 'log-info');
-  addLog('o-log', `x∈[${xmin},${xmax}]  N=${N}  seeking ${nStates} eigenstates`, 'log-info');
-
-  // Search for eigenvalues by scanning energy range
-  const Emax_search = Math.max(20, nStates * 10);
-  const scanE = linspace(0.1, Emax_search, 800);
-  const boundaries = scanE.map(E => numerovSolve(vFn, xmin, xmax, N, E).boundary);
-
-  // Find sign changes → bracket eigenvalues
-  const eigenvalues = [];
-  for (let i = 0; i < scanE.length - 1 && eigenvalues.length < nStates; i++) {
-    if (boundaries[i] * boundaries[i+1] < 0) {
-      const Eig = findEigenvalue(vFn, xmin, xmax, N, scanE[i], scanE[i+1]);
-      if (Eig !== null) eigenvalues.push(Eig);
-    }
-  }
-
-  addLog('o-log', `Found ${eigenvalues.length} eigenvalues:`, 'log-ok');
-  eigenvalues.forEach((E, n) => addLog('o-log', `  E${n} = ${E.toPrecision(8)}`));
-
-  const colors = ['#00ff88','#ffb347','#00d4ff','#c678dd','#ff4560','#7ed4ad','#ff9f7e','#b8a4d4'];
-  const traces = [];
-
-  // Potential curve
-  const xs = linspace(xmin, xmax, 300);
-  const vs = xs.map(x => evalF(vFn, x));
-  const vMax = Math.min(Math.max(...vs.filter(isFinite)), eigenvalues[eigenvalues.length-1]*2 || 20);
-  traces.push({ x: xs, y: vs.map(v => Math.min(v, vMax)), type:'scatter', mode:'lines',
-    name:'V(x)', line:{color:'#3d5a72',width:1.5,dash:'dot'} });
-
-  eigenvalues.forEach((E, n) => {
-    const sol = numerovSolve(vFn, xmin, xmax, N, E);
-    // Scale psi for display: offset by energy level
-    const scale = 0.8;
-    const psiScaled = sol.psi.map(p => p * scale + E);
-    traces.push({
-      x: sol.xs, y: psiScaled, type:'scatter', mode:'lines',
-      name: `ψ${n} (E=${E.toFixed(4)})`,
-      line: { color: colors[n % colors.length], width: 1.8 }
-    });
-    // Energy level line
-    traces.push({ x:[xmin,xmax], y:[E,E], type:'scatter', mode:'lines',
-      line:{color:colors[n%colors.length],width:0.7,dash:'dot'}, showlegend:false });
-  });
-
-  Plotly.newPlot('ode-plot', traces,
-    mkLayout({ xaxis:{title:'x'}, yaxis:{title:'Energy / ψ(x)'},
-               title:{text:'Eigenstates',font:{size:11,color:'#7a9bb5'}} }), PLT_CFG);
-
-  // Eigenvalue bar chart
-  Plotly.newPlot('ode-error-plot', [{
-    x: eigenvalues.map((_,i) => `E${i}`),
-    y: eigenvalues,
-    type: 'bar',
-    marker: { color: colors.slice(0, eigenvalues.length) },
-    text: eigenvalues.map(e => e.toFixed(5)),
-    textposition: 'outside'
-  }], mkLayout({ yaxis:{title:'Energy'} }), PLT_CFG);
-
-  document.getElementById('ode-result-display').innerHTML =
-    `<div style="color:var(--phosphor)">Eigenvalues (Numerov)</div>
-     ${eigenvalues.map((E,n) => `<div>E${n} = <b>${E.toPrecision(8)}</b></div>`).join('')}`;
-
-  DATA.ode = {
-    header: `# Numerov Eigenvalues for V(x)=${vExpr}\n# n\tEnergy`,
-    rows: eigenvalues.map((E, n) => [n, E])
-  };
-}
-
-/* ====================================================================
-   INITIAL PLOT PLACEHOLDERS
-   ==================================================================== */
-function initPlot(id, msg='Run simulation to see plot') {
-  Plotly.newPlot(id, [{
-    x:[0], y:[0], mode:'markers', marker:{opacity:0}
-  }], mkLayout({
-    annotations:[{ text: msg, xref:'paper', yref:'paper',
-      x:0.5, y:0.5, showarrow:false,
-      font:{color:'#3d5a72',size:13,family:"'JetBrains Mono',monospace"} }]
-  }), PLT_CFG);
-}
-
-window.addEventListener('load', () => {
-  // Initialize all plot areas
-  ['roots-plot','roots-error-plot'].forEach(id => initPlot(id));
-  ['deriv-plot','deriv-error-plot','deriv-compare-plot'].forEach(id => initPlot(id));
-  ['integ-plot','integ-conv-plot','integ-compare-plot'].forEach(id => initPlot(id));
-  ['ode-plot','ode-error-plot'].forEach(id => initPlot(id));
-
-  // TypeSet any MathJax already in DOM
-  if (window.MathJax) MathJax.typesetPromise();
-});
-
-/* ====================================================================
-   PRESET FUNCTIONS
-   ==================================================================== */
-
-function applyRootPreset(val) {
-  if (!val) return;
-  const [fx, dfx, a, b] = val.split('|');
-  document.getElementById('r-fx').value = fx;
-  document.getElementById('r-dfx').value = dfx || '';
-  document.getElementById('r-a').value = a;
-  document.getElementById('r-b').value = b;
-}
-
-function applyDerivPreset(val) {
-  if (!val) return;
-  const [fx, dfx, x0, a, b] = val.split('|');
-  document.getElementById('d-fx').value = fx;
-  document.getElementById('d-dfx').value = dfx || '';
-  document.getElementById('d-x0').value = x0;
-  document.getElementById('d-a').value = a;
-  document.getElementById('d-b').value = b;
-}
-
-function applyIntegPreset(val) {
-  if (!val) return;
-  const [fx, exact, a, b] = val.split('|');
-  document.getElementById('i-fx').value = fx;
-  document.getElementById('i-exact').value = exact || '';
-  document.getElementById('i-a').value = a;
-  document.getElementById('i-b').value = b;
-}
-
-document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
-    const panel = e.target.closest('.tab-panel');
-    if (!panel) return;
-    if (panel.id === 'panel-roots') runRoots();
-    else if (panel.id === 'panel-deriv') runDeriv();
-    else if (panel.id === 'panel-integ') runInteg();
-    else if (panel.id === 'panel-ode') runODE();
-  }
-});
-</script>
 
 <!-- ═══════════════════════════ THEORY ═══════════════════════════ -->
 <div id="panel-theory">
@@ -2167,13 +1037,13 @@ document.addEventListener('keydown', e => {
   <div class="theory-grid">
 
     <div class="theory-card">
-      <h3>Bisection Method <span class="badge">O(log₂ n)</span></h3>
+      <h3>Bisection Method <span class="badge">linear, p = 1</span></h3>
       <p>The bisection method is the simplest and most robust root-finding algorithm. Given a bracket <em>[a, b]</em> where <em>f(a)·f(b) &lt; 0</em>, the Intermediate Value Theorem guarantees a root exists. The algorithm repeatedly halves the interval.</p>
-      <div class="formula">$$x_{n+1} = \frac{a_n + b_n}{2}, \quad \text{update bracket based on sign of } f(x_{n+1})$$</div>
+      <div class="formula">$$c_n = \frac{a_n + b_n}{2}, \quad \text{keep the half where } f \text{ changes sign}$$</div>
       <p><strong style="color:var(--phosphor)">Error bound</strong> after n iterations:</p>
-      <div class="formula">$$|x_n - x^*| \leq \frac{b - a}{2^n}$$</div>
+      <div class="formula">$$|c_n - x^*| \leq \frac{b - a}{2^n}$$</div>
       <ul>
-        <li><span class="tag">✓ Pro</span> Always converges if bracket is valid</li>
+        <li><span class="tag">✓ Pro</span> Always converges if f is continuous and changes sign on [a, b]</li>
         <li><span class="tag">✓ Pro</span> No derivative required</li>
         <li><span class="tag amber">▲ Con</span> Slow — linear convergence only</li>
         <li><span class="tag amber">▲ Con</span> Requires sign change in [a,b]</li>
@@ -2182,10 +1052,10 @@ document.addEventListener('keydown', e => {
     </div>
 
     <div class="theory-card">
-      <h3>Newton-Raphson <span class="badge">O(n²) quadratic</span></h3>
+      <h3>Newton-Raphson <span class="badge">quadratic, p = 2</span></h3>
       <p>Newton's method uses the tangent line at the current iterate to find the next approximation. It is derived from the first-order Taylor expansion of <em>f</em> around <em>xₙ</em>:</p>
       <div class="formula">$$f(x) \approx f(x_n) + f'(x_n)(x - x_n) = 0 \implies x_{n+1} = x_n - \frac{f(x_n)}{f'(x_n)}$$</div>
-      <p>Near the root, the error satisfies $|e_{n+1}| \approx \frac{|f''(x^*)|}{2|f'(x^*)|} e_n^2$, giving quadratic convergence.</p>
+      <p>Near the root, the error satisfies $|e_{n+1}| \approx \frac{|f''(x^*)|}{2|f'(x^*)|} e_n^2$, giving quadratic convergence for a simple root (at a double root it is only linear).</p>
       <ul>
         <li><span class="tag">✓ Pro</span> Quadratic convergence near root</li>
         <li><span class="tag">✓ Pro</span> Doubles correct digits each iteration</li>
@@ -2196,7 +1066,7 @@ document.addEventListener('keydown', e => {
     </div>
 
     <div class="theory-card">
-      <h3>Secant Method <span class="badge">O(φ) ≈ 1.618</span></h3>
+      <h3>Secant Method <span class="badge">superlinear, p ≈ 1.618</span></h3>
       <p>The secant method avoids computing derivatives by approximating f'(xₙ) using two previous iterates. It replaces the tangent with a secant line through (xₙ₋₁, f(xₙ₋₁)) and (xₙ, f(xₙ)):</p>
       <div class="formula">$$x_{n+1} = x_n - f(x_n) \cdot \frac{x_n - x_{n-1}}{f(x_n) - f(x_{n-1})}$$</div>
       <p>The convergence order is the golden ratio φ = (1+√5)/2 ≈ 1.618, giving superlinear but sub-quadratic convergence.</p>
@@ -2225,7 +1095,7 @@ document.addEventListener('keydown', e => {
         <li><span class="tag">Forward/Back</span> <span class="amber">O(h)</span> — error halves when h halves</li>
         <li><span class="tag">Central</span> <span class="cyan">O(h²)</span> — error quarters when h halves</li>
         <li><span class="tag red">Caution</span> Very small h causes catastrophic cancellation (floating-point)</li>
-        <li><span class="tag cyan">Optimal h</span> ≈ √ε for forward (ε = machine epsilon ≈ 10⁻¹⁶)</li>
+        <li><span class="tag cyan">Optimal h</span> ≈ 10⁻⁸ (√ε) for forward, ≈ 10⁻⁵ (ε^⅓) for central, ≈ 10⁻⁴ (ε^¼) for f″, with ε ≈ 10⁻¹⁶</li>
       </ul>
     </div>
 
@@ -2241,7 +1111,7 @@ document.addEventListener('keydown', e => {
       <p>The global error is $E_T = -\frac{(b-a)^3}{12n^2}f''(\xi)$, so doubling N reduces error by factor 4.</p>
       <ul>
         <li><span class="tag cyan">Order</span> O(h²) — second order convergence</li>
-        <li><span class="tag">✓ Pro</span> Simple, robust, works for any continuous f</li>
+        <li><span class="tag">✓ Pro</span> Simple, robust, works for any continuous f; extremely accurate for smooth periodic functions over a full period</li>
         <li><span class="tag amber">▲ Con</span> Slower convergence than Simpson</li>
       </ul>
     </div>
@@ -2250,11 +1120,11 @@ document.addEventListener('keydown', e => {
       <h3>Simpson's 1/3 Rule <span class="badge">O(h⁴)</span></h3>
       <p>Fits a quadratic polynomial through each pair of subintervals (requires even n). Uses coefficients 1-4-2-4-2-…-4-1:</p>
       <div class="formula">$$\int_a^b f(x)\,dx \approx \frac{h}{3}\left[f(x_0) + 4f(x_1) + 2f(x_2) + 4f(x_3) + \cdots + f(x_n)\right]$$</div>
-      <p>Global error: $E_S = -\frac{(b-a)^5}{180n^4}f^{(4)}(\xi)$ — fourth-order convergence. Simpson is exact for polynomials up to degree 3 (superconvergence).</p>
+      <p>Global error: $E_S = -\frac{(b-a)^5}{180n^4}f^{(4)}(\xi)$ — fourth-order convergence. Simpson is exact for polynomials up to degree 3.</p>
       <ul>
         <li><span class="tag cyan">Order</span> O(h⁴) — quartic convergence</li>
         <li><span class="tag">✓ Pro</span> Much more accurate than Trapezoid for smooth f</li>
-        <li><span class="tag amber">▲ Con</span> N must be even; fails if f⁽⁴⁾ is large</li>
+        <li><span class="tag amber">▲ Con</span> N must be even; less accurate where f is not smooth, for example √(1−x²) at x = 1</li>
       </ul>
     </div>
 
@@ -2278,7 +1148,7 @@ document.addEventListener('keydown', e => {
 
     <div class="theory-card">
       <h3>Runge-Kutta 4 (RK4) <span class="badge">O(h⁴) gold standard</span></h3>
-      <p>The workhorse of ODE integration. Computes four slope estimates k₁…k₄ and takes a weighted average. This cancels all error terms up to h⁴:</p>
+      <p>The workhorse of ODE integration. Computes four slope estimates k₁…k₄ and takes a weighted average. The local error is O(h⁵), so the global error is O(h⁴):</p>
       <div class="formula">$$k_1 = f(t_n,y_n),\quad k_2 = f\!\left(t_n+\tfrac{h}{2}, y_n+\tfrac{h}{2}k_1\right)$$</div>
       <div class="formula">$$k_3 = f\!\left(t_n+\tfrac{h}{2}, y_n+\tfrac{h}{2}k_2\right),\quad k_4 = f(t_n+h,\,y_n+hk_3)$$</div>
       <div class="formula">$$y_{n+1} = y_n + \frac{h}{6}(k_1 + 2k_2 + 2k_3 + k_4)$$</div>
@@ -2305,13 +1175,13 @@ document.addEventListener('keydown', e => {
 
     <div class="theory-card">
       <h3>Numerov Method <span class="badge">O(h⁴) eigenvalue</span></h3>
-      <p>Specialized for equations of the form ψ'' = f(x)ψ (Schrödinger, Bessel, etc.) with no first-derivative term. Uses a 3-point stencil that cancels the h² term:</p>
-      <div class="formula">$$\psi_{n+1}\!\left(1+\tfrac{h^2}{12}f_{n+1}\right) = 2\psi_n\!\left(1-\tfrac{5h^2}{12}f_n\right) - \psi_{n-1}\!\left(1+\tfrac{h^2}{12}f_{n-1}\right)$$</div>
-      <p>Eigenvalues are found via <strong>shooting</strong>: scan energy E until ψ(x_max) ≈ 0 (boundary condition), using bisection to isolate each eigenvalue bracket.</p>
+      <p>For equations ψ'' = f(x)ψ with no first-derivative term. The Schrödinger equation has f(x) = V(x) − E (units ħ = 1, 2m = 1). A 3-point formula that also cancels the h⁴ term of the Taylor series:</p>
+      <div class="formula">$$\psi_{n+1}\!\left(1-\tfrac{h^2}{12}f_{n+1}\right) = 2\psi_n\!\left(1+\tfrac{5h^2}{12}f_n\right) - \psi_{n-1}\!\left(1-\tfrac{h^2}{12}f_{n-1}\right)$$</div>
+      <p>Eigenvalues are found by <strong>counting nodes</strong>: the number of zeros of ψ equals the number of levels below E. Bisection on that number isolates every level, even two very close ones.</p>
       <ul>
         <li><span class="tag cyan">Order</span> O(h⁴) — more accurate than standard FDM</li>
-        <li><span class="tag">✓ Pro</span> Perfect for quantum mechanics problems</li>
-        <li><span class="tag">✓ Pro</span> Shooting + bisection finds all bound states</li>
+        <li><span class="tag">✓ Pro</span> Well suited to one-dimensional quantum problems</li>
+        <li><span class="tag">✓ Pro</span> Node counting + bisection finds every level in the box</li>
         <li><span class="tag amber">▲ Con</span> Only works for equations without y' term</li>
       </ul>
     </div>
@@ -2323,20 +1193,558 @@ document.addEventListener('keydown', e => {
     <div class="theory-card">
       <h3>Convergence Orders at a Glance</h3>
       <p>The order of convergence p means that when the step size h is halved, the error is reduced by a factor of 2ᵖ:</p>
-      <div class="formula">$$|e_{n+1}| \leq C \cdot |e_n|^p$$</div>
+      <div class="formula">$$E(h) \approx C\,h^p$$</div>
+      <p>For iterative root finding, p has a different meaning: it relates one error to the next.</p>
+      <div class="formula">$$|e_{n+1}| \approx C\,|e_n|^p$$</div>
       <ul>
-        <li><span class="tag amber">p = 1</span> Linear — Bisection, Euler, Forward/Back Diff</li>
-        <li><span class="tag cyan">p ≈ 1.6</span> Superlinear — Secant method</li>
-        <li><span class="tag">p = 2</span> Quadratic — Newton-Raphson, Trapezoid (in h), Central Diff (in h²)</li>
-        <li><span class="tag">p = 4</span> Quartic — RK4, Simpson, Numerov, 2nd Central Diff</li>
-        <li><span class="tag red">Stiffness</span> When λ-values of Jacobian span many orders — use implicit methods</li>
+        <li><span class="tag amber">p = 1</span> Step size: Euler, Forward and Backward difference. Iteration: Bisection</li>
+        <li><span class="tag cyan">p ≈ 1.6</span> Iteration: Secant</li>
+        <li><span class="tag">p = 2</span> Step size: Trapezoidal, Central difference (f′ and f″), finite-difference BVP. Iteration: Newton-Raphson</li>
+        <li><span class="tag">p = 4</span> Step size: RK4, Simpson, Numerov</li>
+        <li><span class="tag red">Stiffness</span> When the eigenvalues of the Jacobian differ by many orders of magnitude, use an implicit method</li>
         <li><span class="tag amber">Round-off</span> Too small h causes catastrophic cancellation in finite differences</li>
-        <li><span class="tag cyan">Optimal h</span> Balance truncation vs round-off: h ≈ ε^(1/p) where ε ≈ 10⁻¹⁶</li>
+        <li><span class="tag cyan">Optimal h</span> Balance truncation and round-off: for f′ with order p, h ≈ ε^(1/(p+1)), ε ≈ 10⁻¹⁶</li>
       </ul>
     </div>
   </div>
 </div>
 
+<script>
+'use strict';
+// ════════════════════════════════════════════════════════
+//  FORMULA PARSER  (text → JavaScript + LaTeX)
+//  Accepts 2x, 2(x+1), -x^2, sin(x)^2, ln(x), e^x, |…| as abs(…), erf(x), step(x)
+// ════════════════════════════════════════════════════════
+function erf(x){
+  const a=Math.abs(x); if(a>6)return Math.sign(x);
+  if(a<2.5){let s=a,t=a;for(let n=1;n<80;n++){t*=-a*a/n;const d=t/(2*n+1);s+=d;if(Math.abs(d)<1e-17*Math.abs(s))break;}return Math.sign(x)*2/Math.sqrt(Math.PI)*s;}
+  let f=0;for(let k=60;k>=1;k--)f=k/2/(a+f);
+  return Math.sign(x)*(1-Math.exp(-a*a)/Math.sqrt(Math.PI)/(a+f));
+}
+const FN={sin:1,cos:1,tan:1,asin:1,acos:1,atan:1,sinh:1,cosh:1,tanh:1,asinh:1,acosh:1,atanh:1,exp:1,log2:1,log10:1,sqrt:1,cbrt:1,abs:1,ceil:1,floor:1,round:1,sign:1,
+  log:1,ln:1,sec:1,csc:1,cot:1,erf:1,step:1,sgn:1,atan2:2,pow:2,hypot:2,min:0,max:0};
+const FN_JS={ln:'Math.log',sec:'1/Math.cos',csc:'1/Math.sin',cot:'1/Math.tan',erf:'__erf',step:'__step',sgn:'Math.sign'};
+const FN_ALIAS={arcsin:'asin',arccos:'acos',arctan:'atan',lg:'log10',tg:'tan',ctg:'cot',heaviside:'step'};
+function parseExpr(src,vars){
+  let s=String(src).replace(/Math\./g,'').replace(/\*\*/g,'^').replace(/[·×⋅]/g,'*').replace(/÷/g,'/').replace(/[−–]/g,'-').replace(/π/g,' pi ').replace(/²/g,'^2').replace(/³/g,'^3').replace(/√/g,'sqrt');
+  const T=[],re=/\s*(?:((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(.))/gy;let m;
+  while(re.lastIndex<s.length&&(m=re.exec(s))){
+    if(m[1])T.push({k:'n',v:m[1]});
+    else if(m[2])T.push({k:'i',v:m[2]});
+    else if(m[3]&&m[3].trim()){if(!'+-*/^(),'.includes(m[3]))throw new Error('Unexpected character “'+m[3]+'” in “'+src+'”.');T.push({k:m[3]});}
+  }
+  let p=0;const pk=()=>T[p]?.k;
+  const need=k=>{if(pk()!==k)throw new Error(k===')'?'A closing bracket “)” is missing in “'+src+'”.':'Expected “'+k+'” in “'+src+'”.');p++;};
+  const par=(n,min)=>n.pr<min?'\\left('+n.tex+'\\right)':n.tex;
+  function sum(){let a=prod();while(pk()==='+'||pk()==='-'){const o=T[p++].k,b=prod();a={js:'('+a.js+o+b.js+')',tex:a.tex+o+(b.tex[0]==='-'?'\\left('+b.tex+'\\right)':par(b,o==='-'?1.5:1)),pr:1};}return a;}
+  function prod(){let a=unary();
+    for(;;){const k=pk();
+      if(k==='*'){p++;const b=unary();a=mul(a,b,true);}
+      else if(k==='/'){p++;const b=unary();a={js:'('+a.js+'/'+b.js+')',tex:'\\frac{'+a.tex+'}{'+b.tex+'}',pr:3};}
+      else if(k==='n'||k==='i'||k==='('){if(k==='n'&&T[p-1].k==='n')throw new Error('Two numbers side by side in “'+src+'”. An operator is missing.');const b=power();a=mul(a,b,false);}
+      else return a;}}
+  function mul(a,b){const l=par(a,1.5),r=par(b,2.5);return{js:'('+a.js+'*'+b.js+')',tex:l+(/^[\d.\-]/.test(r)?'\\cdot ':'\\,')+r,pr:Math.min(2,a.pr<1.5?2:a.pr)};}
+  function unary(){if(pk()==='-'){p++;const a=unary();return{js:'(-'+a.js+')',tex:'-'+par(a,2),pr:1.5};}if(pk()==='+'){p++;return unary();}return power();}
+  function power(){const a=atom();if(pk()==='^'){p++;const b=unary();
+      const base=a.fn?a.tex:par(a,4);
+      return{js:'Math.pow('+a.js+','+b.js+')',tex:a.fn&&/^\\(sin|cos|tan|sinh|cosh|tanh|ln)/.test(a.tex)?a.tex.replace(/^(\\[a-z]+)/,'$1^{'+b.tex+'}'):(a.fn?'{\\left('+base+'\\right)}':'{'+base+'}')+'^{'+b.tex+'}',pr:3.5};}
+    return a;}
+  function atom(){const t=T[p++];if(!t)throw new Error('The formula “'+src+'” is incomplete.');
+    if(t.k==='n'){let x=t.v,e=x.match(/^(.*)[eE]([+-]?\d+)$/);return{js:x.replace(/^0+(?=\d)/,''),tex:e?e[1]+'\\times10^{'+(+e[2])+'}':x,pr:e?2:5};}
+    if(t.k==='('){const a=sum();if(pk()===',')throw new Error('Unexpected comma in “'+src+'”. Use a point for decimals (0.5).');need(')');return a;}
+    if(t.k==='i'){let n=t.v;const low=n.toLowerCase();
+      if(vars.includes(n))return{js:n,tex:n,pr:5};
+      if(low==='pi')return{js:'Math.PI',tex:'\\pi ',pr:5};
+      if(n==='e'||n==='E')return{js:'Math.E',tex:'e',pr:5};
+      n=FN_ALIAS[low]||low;
+      if(n in FN){if(pk()!=='(')throw new Error('Write '+t.v+' with brackets, for example '+t.v+'('+vars[0]+').');p++;
+        const A=[sum()];while(pk()===','){p++;A.push(sum());}need(')');
+        if(FN[n]&&A.length!==FN[n])throw new Error(n+'() needs '+FN[n]+' value'+(FN[n]>1?'s':'')+(FN[n]===1?'. Use a point for decimals (0.5).':'.'));
+        const a=A.map(q=>q.js).join(','),x=A.map(q=>q.tex).join(',');
+        const js='('+(FN_JS[n]||'Math.'+n)+'('+a+'))';
+        const tex=n==='sqrt'?'\\sqrt{'+x+'}':n==='exp'?'e^{'+x+'}':n==='abs'?'\\left|'+x+'\\right|':n==='pow'?'{\\left('+A[0].tex+'\\right)}^{'+A[1].tex+'}':
+          n==='log'||n==='ln'?'\\ln\\left('+x+'\\right)':/^(sin|cos|tan|sinh|cosh|tanh|sec|csc|cot|min|max)$/.test(n)?'\\'+n+'\\left('+x+'\\right)':'\\operatorname{'+n.replace(/^a(?=(sin|cos|tan))/,'arc')+'}\\left('+x+'\\right)';
+        return{js,tex,pr:4.5,fn:n!=='sqrt'&&n!=='abs'};}
+      throw new Error('Unknown name “'+t.v+'”. Use '+vars.join(', ')+', numbers, pi, e and functions such as sin(), exp(), ln(), sqrt().');}
+    throw new Error('Unexpected “'+t.k+'” in “'+src+'”.');}
+  if(!T.length)throw new Error('The formula is empty.');
+  const r=sum();
+  if(p<T.length)throw new Error(pk()===','?'Use a point for decimals (0.5), not a comma.':'Unexpected “'+(T[p].v||T[p].k)+'” in “'+src+'”.');
+  return r;
+}
+const __step=x=>x>=0?1:0;
+function compile(expr,vars,args){
+  if(!expr||!expr.trim())return null;
+  return new Function('__erf','__step','"use strict";return function('+args+'){return '+parseExpr(expr,vars).js+';};')(erf,__step);
+}
+const makeFn=e=>compile(e,['x'],'x');
+const makeODE1Fn=e=>{const f=compile(e,['t','y'],'t,y');if(!f)throw new Error('Enter f(t, y).');return f;};
+const makeODE2Fn=e=>{const f=compile(e,['t','y','v'],'t,y,v');if(!f)throw new Error('Enter g(t, y, v).');return f;};
+const makeExactFn=e=>compile(e,['t'],'t');
+function toTex(expr,vars){try{return parseExpr(expr,vars).tex;}catch(e){return '\\text{?}';}}
+function needFn(expr,what){const f=makeFn(expr);if(!f)throw new Error('Enter '+what+'.');return f;}
+/* number fields: also accept pi, 2*pi, 1/3 … */
+function num(id,label){
+  const s=document.getElementById(id).value;let v;
+  try{v=parseExpr(s,['?']).js;v=new Function('__erf','__step','return '+v)(erf,__step);}catch(e){v=NaN;}
+  if(!Number.isFinite(v))throw new Error('Check the value of “'+label+'”.');
+  return v;
+}
+/* value at a removable singularity such as sin(x)/x at 0: use the limit; a true singularity stays infinite */
+function guard(f){
+  return function(x){
+    const v=f(x); if(Number.isFinite(v))return v;
+    for(const s of [1,-1]){
+      const q=d=>f(x+s*d),near=q(1e-4),far=q(1e-6);
+      if(Number.isFinite(near)&&Number.isFinite(far)&&Math.abs(near-far)<=1e-2*(1+Math.abs(near))*0.1)return 3*q(1e-3)-3*q(2e-3)+q(3e-3);
+    }
+    return v;
+  };
+}
+
+function linspace(a,b,n){
+  const arr=[],step=(b-a)/(n-1);
+  for(let i=0;i<n;i++) arr.push(i===n-1?b:a+i*step);
+  return arr;
+}
+function fmt(v,d=8){
+  if(v===null||v===undefined||Number.isNaN(v)) return '—';
+  if(!isFinite(v)) return v>0?'+∞':'−∞';
+  if(v===0) return '0';
+  if(Math.abs(v)<1e-4||Math.abs(v)>=1e6) return v.toExponential(4);
+  return parseFloat(v.toFixed(d)).toString();
+}
+const fmtE=v=>v===null||v===undefined||Number.isNaN(v)?'—':v===0?'0':v.toExponential(2);
+function bisection(f,a,b,tol,maxI){
+  const its=[];let fa=f(a),fb=f(b);
+  if(!Number.isFinite(fa)||!Number.isFinite(fb))throw new Error('f is not defined at a or b.');
+  if(fa===0||fb===0){its.push({iter:1,x:fa===0?a:b,fx:0,error:0});its.converged=true;return its;}
+  if(fa*fb>0)throw new Error('f(a) and f(b) have the same sign, so [a, b] shows no root. Choose another bracket.');
+  const big=Math.max(Math.abs(fa),Math.abs(fb));
+  for(let i=1;i<=maxI;i++){
+    const c=a+(b-a)/2,fc=f(c),err=(b-a)/2;
+    its.push({iter:i,x:c,fx:fc,error:err});
+    if(fc===0||err<tol){its.converged=true;break;}
+    if(fa*fc<0)b=c;else{a=c;fa=fc;}
+  }
+  const l=its[its.length-1];
+  if(its.converged&&Math.abs(l.fx)>10*big)throw new Error('the sign change near x = '+fmt(l.x,5)+' is a pole (f → ±∞), not a root.');
+  return its;
+}
+function cenD(f,x,h){return (f(x+h)-f(x-h))/(2*h);}
+function newton(f,df,x0,tol,maxI){
+  const its=[];let x=x0;
+  for(let i=1;i<=maxI;i++){
+    const fx=f(x),d=df?df(x):cenD(f,x,6e-6*Math.max(1,Math.abs(x)));
+    if(fx===0){its.push({iter:i,x,fx:0,error:0});its.converged=true;break;}
+    if(!Number.isFinite(d)||Math.abs(d)<1e-14)throw new Error("f'(x) ≈ 0 at x = "+fmt(x,5)+'. Try another x₀.');
+    const xn=x-fx/d,err=Math.abs(xn-x),fn=f(xn);
+    if(!Number.isFinite(xn)||!Number.isFinite(fn))throw new Error('diverged at iteration '+i+'. Try another x₀.');
+    its.push({iter:i,x:xn,fx:fn,error:err});
+    x=xn;
+    if(err<tol){its.converged=true;break;}
+  }
+  return its;
+}
+function secant(f,x0,x1,tol,maxI){
+  const its=[];let f0=f(x0),f1=f(x1);
+  for(let i=1;i<=maxI;i++){
+    if(f1===0){its.push({iter:i,x:x1,fx:0,error:0});its.converged=true;break;}
+    const d=f1-f0;
+    if(!Number.isFinite(d)||d===0)throw new Error('the secant is horizontal. Try another x₀.');
+    const x2=x1-f1*(x1-x0)/d,err=Math.abs(x2-x1),f2=f(x2);
+    if(!Number.isFinite(x2)||!Number.isFinite(f2))throw new Error('diverged at iteration '+i+'. Try another x₀.');
+    its.push({iter:i,x:x2,fx:f2,error:err});
+    x0=x1;f0=f1;x1=x2;f1=f2;
+    if(err<tol){its.converged=true;break;}
+  }
+  return its;
+}
+
+function fwdD(f,x,h){return (f(x+h)-f(x))/h;}
+function bwdD(f,x,h){return (f(x)-f(x-h))/h;}
+function cenD1(f,x,h){return (f(x+h)-f(x-h))/(2*h);}
+function cenD2(f,x,h){return (f(x+h)-2*f(x)+f(x-h))/(h*h);}
+function fiveD(f,x,h){return (-f(x+2*h)+8*f(x+h)-8*f(x-h)+f(x-2*h))/(12*h);}
+function richD(f,x,h){return (4*cenD1(f,x,h/2)-cenD1(f,x,h))/3;}
+/* accurate numerical reference (repeated Richardson extrapolation) when no exact f' is given */
+function refD(f,x){
+  let best=NaN,err=Infinity;
+  for(const h0 of [0.4,0.1,0.02]){const R=[];
+    for(let k=0;k<9;k++){R[k]=[cenD1(f,x,h0/Math.pow(1.6,k))];
+      for(let m=1;m<=k;m++){const q=Math.pow(1.6,2*m);R[k][m]=(q*R[k][m-1]-R[k-1][m-1])/(q-1);
+        const e=Math.max(Math.abs(R[k][m]-R[k][m-1]),Math.abs(R[k][m]-R[k-1][m-1]));if(e<err){err=e;best=R[k][m];}}}}
+  return best;
+}
+
+function trapz(f,a,b,n){const h=(b-a)/n;let s=0.5*(f(a)+f(b));for(let i=1;i<n;i++)s+=f(a+i*h);return h*s;}
+function simps(f,a,b,n){if(n%2!==0)n++;const h=(b-a)/n;let s=f(a)+f(b);for(let i=1;i<n;i++)s+=(i%2===0?2:4)*f(a+i*h);return h/3*s;}
+const GLC={};
+function glNodes(m){
+  if(GLC[m])return GLC[m];const x=[],w=[];
+  for(let i=0;i<m;i++){let z=Math.cos(Math.PI*(i+0.75)/(m+0.5)),dp=1;
+    for(let it=0;it<100;it++){let p0=1,p1=0;for(let j=0;j<m;j++){const p2=p1;p1=p0;p0=((2*j+1)*z*p1-j*p2)/(j+1);}
+      dp=m*(z*p0-p1)/(z*z-1);const d=p0/dp;z-=d;if(Math.abs(d)<1e-15)break;}
+    x.push(z);w.push(2/((1-z*z)*dp*dp));}
+  return GLC[m]={x,w};
+}
+function gaussLeg(f,a,b,m){const g=glNodes(m),c=(a+b)/2,r=(b-a)/2;let s=0;for(let i=0;i<m;i++)s+=g.w[i]*f(c+r*g.x[i]);return r*s;}
+/* Renormalised Numerov method (Johnson 1978). The number of negative ratios equals the number of
+   levels below E, so no level is missed, close pairs are separated and nothing overflows. */
+function eigSetup(V,a,b,n){
+  const h=(b-a)/n,v=[];
+  for(let i=0;i<=n;i++){const q=V(a+i*h);v.push(q);if(i>0&&i<n&&!Number.isFinite(q))throw new Error('V(x) is infinite or undefined at x = '+fmt(a+i*h,5)+'.');}
+  return{h,v,n,a};
+}
+function ratios(S,E){
+  const{h,v,n}=S,U=new Float64Array(n);
+  for(let i=1;i<n;i++){const f=1+h*h*(E-v[i])/12;if(f<=0.05)throw new Error('V(x) is too steep for this mesh. Increase N steps or shorten the domain.');U[i]=(12-10*f)/f;}
+  return U;
+}
+function countBelow(S,E){
+  const U=ratios(S,E);let c=0,R=Infinity;
+  for(let i=1;i<S.n;i++){R=U[i]-1/R;if(R===0)R=1e-300;if(R<0)c++;}
+  return c;
+}
+function findEigenvals(V,a,b,Emin,Emax,n,modes){
+  const S=eigSetup(V,a,b,n),n0=countBelow(S,Emin),n1=countBelow(S,Emax),out=[];
+  for(let k=n0;k<Math.min(n1,n0+modes);k++){
+    let l=Emin,u=Emax;
+    for(let i=0;i<100&&u-l>1e-14*Math.max(1,Math.abs(l),Math.abs(u));i++){const m=(l+u)/2;if(countBelow(S,m)>k)u=m;else l=m;}
+    out.push({k,E:(l+u)/2});
+  }
+  out.total=n1-n0;out.S=S;return out;
+}
+function eigFunction(S,E){
+  const{h,v,n,a}=S,U=ratios(S,E),R=new Float64Array(n),Q=new Float64Array(n+1),w=new Float64Array(n+1);
+  let r=Infinity;for(let i=1;i<n;i++){r=U[i]-1/r;if(r===0)r=1e-300;R[i]=r;}
+  let q=Infinity;for(let i=n-1;i>0;i--){q=U[i]-1/q;if(q===0)q=1e-300;Q[i]=q;}
+  /* join the left and right solutions where they agree best */
+  let m=1,bd=Infinity;for(let i=1;i<n-1;i++){const d=Math.abs(R[i]-1/Q[i+1])/(1+Math.abs(R[i]));if(d<bd&&v[i]<=E){bd=d;m=i;}}
+  w[m]=1;for(let i=m;i>1;i--)w[i-1]=w[i]/R[i-1];for(let i=m+1;i<n;i++)w[i]=w[i-1]/Q[i];
+  const x=[],p=[];let N=0;
+  for(let i=0;i<=n;i++){x.push(a+i*h);const f=i>0&&i<n?1+h*h*(E-v[i])/12:1;p.push(i>0&&i<n?w[i]/f:0);N+=p[i]*p[i]*h;}
+  const mx=minmax(p.map(Math.abs))[1],first=p.find(z=>Math.abs(z)>0.05*mx),s=(first<0?-1:1)/Math.sqrt(N);
+  return{x,psi:p.map(z=>z*s)};
+}
+
+
+/* ════════ SMALL HELPERS ════════ */
+const $=id=>document.getElementById(id);
+const C={g:'#00ff88',a:'#ffb347',c:'#00d4ff',p:'#c678dd',r:'#ff4560',m:'#7a9bb5',z:'#2a4060'};
+const sig=(v,d=10)=>v===null||v===undefined||Number.isNaN(v)?'—':!isFinite(v)?(v>0?'+∞':'−∞'):v!==0&&(Math.abs(v)<1e-4||Math.abs(v)>=1e7)?v.toExponential(4):String(+v.toPrecision(d));
+const pos=v=>v>0&&Number.isFinite(v)?v:null;
+function minmax(a){let l=Infinity,h=-Infinity;for(const v of a){if(v<l)l=v;if(v>h)h=v;}return[l,h];}
+const thin=(n,m=3000)=>{const s=Math.max(1,Math.ceil(n/m)),o=[];for(let i=0;i<n;i+=s)o.push(i);if(o[o.length-1]!==n-1)o.push(n-1);return o;};
+
+/* MathJax may load after this script */
+const tq=new Set();let mjq=Promise.resolve();
+function flushTex(){
+  if(!window.__mjReady||!tq.size)return;
+  const e=[...tq].filter(x=>x.isConnected);tq.clear();
+  mjq=mjq.then(()=>{MathJax.typesetClear(e);return MathJax.typesetPromise(e);}).catch(()=>{});
+}
+function setTex(id,tex){const e=$(id);e.innerHTML='\\('+tex+'\\)';tq.add(e);requestAnimationFrame(flushTex);}
+
+/* ════════ PLOTS ════════ */
+const AX={gridcolor:'#1e2d3d',zerolinecolor:'#2a4060',linecolor:'#2a4060',tickfont:{size:11},exponentformat:'power',automargin:true};
+const PLT_CFG={responsive:true,displaylogo:false,modeBarButtonsToRemove:['lasso2d','select2d'],toImageButtonOptions:{format:'png',scale:2}};
+function layout(x,y,extra={}){
+  const ax=q=>Object.assign({},AX,typeof q==='string'?{title:{text:q,font:{size:12},standoff:8}}:Object.assign({},q,{title:{text:q.title||'',font:{size:12},standoff:8}}));
+  return Object.assign({paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{family:"'JetBrains Mono',monospace",color:C.m,size:11},margin:{l:58,r:16,t:34,b:52},
+    xaxis:ax(x),yaxis:ax(y),legend:{orientation:'h',x:0,y:1.02,yanchor:'bottom',bgcolor:'rgba(0,0,0,0)',font:{size:11}},hovermode:'closest',
+    modebar:{bgcolor:'rgba(0,0,0,0)',color:'#5f7f99',activecolor:C.g}},extra);
+}
+function plot(id,tr,lay){if(window.Plotly)Plotly.react(id,tr,lay,PLT_CFG);else $(id).innerHTML='<div class="nm-noplot">The plot library did not load. Check the internet connection.</div>';}
+const barAxis=(t,e)=>{const l=e.filter(v=>v>0).map(Math.log10);return l.length?{title:t,type:'log',dtick:1,range:[Math.floor(Math.min(...l)-.5),Math.max(...l)+(Math.max(...l)-Math.floor(Math.min(...l)-.5))*.14]}:{title:t};};
+const blank=(id,msg)=>plot(id,[],layout({title:'',visible:false},{title:'',visible:false},{annotations:[{text:msg,xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{color:C.m,size:13}}]}));
+const line=(x,y,name,color,o={})=>({x,y,name,type:'scatter',mode:o.mode||'lines',line:{color,width:o.w||2,dash:o.dash},...o.x});
+
+/* ════════ LOG, WARNINGS, EXPORT ════════ */
+function addLog(id,msg,cls=''){const e=$(id),l=document.createElement('div');l.className=cls;l.textContent=msg;e.appendChild(l);}
+const clearLog=id=>{$(id).innerHTML='';};
+function warn(k,list){const e=$(k+'-warn');e.style.display=list.length?'block':'none';e.innerHTML='';list.forEach(m=>{const d=document.createElement('div');d.textContent='⚠ '+m;e.appendChild(d);});}
+function fail(k,ids,e){warn(k,[e.message]);clearLog(k+'-log');addLog(k+'-log','✗ '+e.message,'log-err');ids.forEach(i=>$(i).textContent='—');DATA[k]=null;}
+const DATA={r:null,d:null,i:null,o:null};
+function exportDat(k){
+  const d=DATA[k];if(!d){alert('Run the simulation first.');return;}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([d.head.map(h=>'# '+h).join('\n')+'\n'+d.rows.map(r=>r.map(v=>typeof v==='number'?(Number.isInteger(v)?v:v.toExponential(12)):v).join('\t')).join('\n')+'\n'],{type:'text/plain'}));
+  a.download='numerical_'+{r:'roots',d:'deriv',i:'integ',o:'ode'}[k]+'.dat';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ════════ TABS ════════ */
+const drawn={};
+function switchTab(name){
+  document.querySelectorAll('.tab-panel,#panel-theory').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',['roots','deriv','integ','ode','theory'][i]===name));
+  const run={roots:runRoots,deriv:runDeriv,integ:runInteg,ode:runODE}[name];
+  if(run&&!drawn[name]){drawn[name]=1;run();}else if(run)window.dispatchEvent(new Event('resize'));
+}
+const pick=(box,el)=>{document.querySelectorAll(box+' .chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');};
+function fill(o){for(const k in o)$(k).value=o[k];}
+
+/* ════════ ROOT FINDING ════════ */
+const ROOT_PRESETS=[
+  ['x³ − 2x − 5','x^3 - 2x - 5','3x^2 - 2','2','3'],['sin(x) − x/2','sin(x) - x/2','cos(x) - 1/2','1.5','2'],['eˣ − 3x','exp(x) - 3x','exp(x) - 3','0','1'],
+  ['x² − 2 (√2)','x^2 - 2','2x','1','2'],['cos(x) − x','cos(x) - x','-sin(x) - 1','0','1'],['x·eˣ − 1','x*exp(x) - 1','(1+x)*exp(x)','0','1'],['ln(x) − x + 2','ln(x) - x + 2','1/x - 1','0.1','3']];
+let rootMethod='bisection',animTimer=null;
+const ROOT_TEX={bisection:'c_n=\\dfrac{a_n+b_n}{2}',newton:"x_{n+1}=x_n-\\dfrac{f(x_n)}{f'(x_n)}",secant:'x_{n+1}=x_n-f(x_n)\\,\\dfrac{x_n-x_{n-1}}{f(x_n)-f(x_{n-1})}'};
+function setRootMethod(m,el){rootMethod=m;pick('#panel-roots .method-chips',el);$('r-dfx-field').style.display=m==='newton'?'block':'none';runRoots();}
+function readRoots(){
+  const s=$('r-fx').value,f=needFn(s,'f(x)'),a=num('r-a','a'),b=num('r-b','b'),tol=num('r-tol','Tolerance'),max=Math.round(num('r-maxit','Max Iterations'));
+  if(tol<=0||max<1)throw new Error('Tolerance and Max Iterations must be positive.');
+  if(a===b)throw new Error('a and b must be different.');
+  if(max>5000)throw new Error('Max Iterations: at most 5000.');
+  const ds=$('r-dfx').value.trim(),df=rootMethod==='newton'&&ds?makeFn(ds):null;
+  const w=[],bad="The f'(x) you typed is not the derivative of f(x).";
+  const off=df&&[a,(a+b)/2].some(x=>Number.isFinite(df(x))&&Math.abs(df(x)-cenD(f,x,1e-5))>1e-3*(1+Math.abs(df(x))));
+  if(off)w.push(bad+' Newton’s method converges slowly or fails with it.');
+  let st;try{st=rootMethod==='bisection'?bisection(f,Math.min(a,b),Math.max(a,b),tol,max):rootMethod==='newton'?newton(f,df,a,tol,max):secant(f,a,b,tol,max);}
+  catch(e){throw new Error(RN[rootMethod]+': '+e.message+(off?' '+bad:''));}
+  const z=st[st.length-1].x;if(rootMethod!=='bisection'&&st.converged&&(z<Math.min(a,b)||z>Math.max(a,b)))w.push('This root is outside [a, b]. '+RN[rootMethod]+' can move to another root; bisection cannot.');
+  return{s,f,a,b,tol,max,st,w};
+}
+function rootCurve(D){
+  const xs0=D.st.map(p=>p.x).filter(x=>Math.abs(x)<1e6),near=xs0.slice(-Math.min(xs0.length,6)),lo=Math.min(D.a,D.b,...near),hi=Math.max(D.a,D.b,...near),m=.25*(hi-lo),xs=linspace(lo-m,hi+m,601),ys=xs.map(D.f);
+  const core=ys.filter((y,i)=>Number.isFinite(y)&&xs[i]>=Math.min(D.a,D.b)&&xs[i]<=Math.max(D.a,D.b));let[l,h]=minmax([0,...core]);const p=.25*(h-l||1);
+  return{xs,ys:ys.map(y=>Number.isFinite(y)?y:null),xr:[xs[0],xs[600]],yr:[l-p,h+p]};
+}
+function drawRoots(D,K,upto){
+  const st=D.st.slice(0,upto),l=st[st.length-1],done=upto>=D.st.length,tr=[line(K.xs,K.ys,'f(x)',C.g,{w:2.5})];
+  const sh=[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:C.m,width:1,dash:'dot'}}];
+  if(!done&&rootMethod==='bisection'&&l.a!==undefined)sh.push({type:'rect',x0:l.a,x1:l.b,yref:'paper',y0:0,y1:1,fillcolor:'rgba(0,212,255,.12)',line:{color:C.c,width:1}});
+  if(!done&&l.lx)tr.push(line(l.lx,l.ly,rootMethod==='newton'?'Tangent':'Secant',C.c,{w:1.5,dash:'dash'}));
+  tr.push({x:st.map(p=>p.x),y:st.map(p=>p.fx),name:'Iterations',mode:'markers',type:'scatter',marker:{color:C.a,size:7},text:st.map(p=>'n = '+p.iter),hovertemplate:'%{text}<br>x = %{x}<br>f = %{y}<extra></extra>'});
+  if(done&&D.st.converged)tr.push({x:[l.x],y:[0],name:'Root',mode:'markers',type:'scatter',marker:{color:C.r,size:12,symbol:'x'}});
+  else if(!done)tr.push({x:[l.x],y:[l.fx],name:'Step '+l.iter,mode:'markers',type:'scatter',marker:{color:C.r,size:12}});
+  plot('roots-plot',tr,layout({title:'x',range:K.xr},{title:'f(x)',range:K.yr},{shapes:sh}));
+}
+/* geometry of every step, for the animation */
+function stepGeometry(D,K){
+  if(rootMethod==='bisection'){let a=Math.min(D.a,D.b),b=Math.max(D.a,D.b),fa=D.f(a);D.st.forEach(p=>{p.a=a;p.b=b;if(fa*p.fx<0)b=p.x;else{a=p.x;fa=p.fx;}});}
+  else if(rootMethod==='newton'){let x=D.a;D.st.forEach(p=>{p.lx=[x,p.x];p.ly=[D.f(x),0];x=p.x;});}
+  else{let u=D.a,v=D.b;D.st.forEach(p=>{const s=(D.f(v)-D.f(u))/(v-u),at=z=>D.f(v)+s*(z-v);p.lx=K.xr;p.ly=K.xr.map(at);u=v;v=p.x;});}
+}
+const RN={bisection:'Bisection',newton:'Newton-Raphson',secant:'Secant'},RID=['r-res-root','r-res-froot','r-res-iter'];
+function runRoots(){
+  stopAnim();setTex('roots-formula',ROOT_TEX[rootMethod]);$('r-status').innerHTML='';
+  try{
+    const D=readRoots(),l=D.st[D.st.length-1],ok=D.st.converged;
+    $('r-res-root').textContent=sig(l.x,12);$('r-res-froot').textContent=l.fx===0?'0':l.fx.toExponential(3);$('r-res-iter').textContent=D.st.length;
+    $('r-status').innerHTML='<span class="status-badge '+(ok?'ok':'warn')+'">'+(ok?'CONVERGED':'NOT CONVERGED')+'</span>';
+    if(!ok)D.w.push('Not converged after '+D.max+' iterations. Try another starting point or more iterations.');warn('r',D.w);
+    clearLog('r-log');addLog('r-log',RN[rootMethod]+':  f(x) = '+D.s,'log-info');
+    addLog('r-log',rootMethod==='bisection'?'bracket ['+D.a+', '+D.b+'],  tolerance '+D.tol:rootMethod==='newton'?'x₀ = '+D.a+',  tolerance '+D.tol:'x₀ = '+D.a+',  x₁ = '+D.b+',  tolerance '+D.tol,'log-info');
+    addLog('r-log',(ok?'✓ x = ':'last x = ')+sig(l.x,14)+' after '+D.st.length+' iterations',ok?'log-ok':'log-warn');
+    addLog('r-log',rootMethod==='bisection'?'Error bound (b − a)/2 = '+fmtE(l.error):'Last step |xₙ − xₙ₋₁| = '+fmtE(l.error));
+    const e=D.st.map(p=>p.error).filter(v=>v>1e-13);
+    if(rootMethod!=='bisection'&&e.length>=3){const n=e.length,p=Math.log(e[n-1]/e[n-2])/Math.log(e[n-2]/e[n-3]);if(p>.5&&p<3.5)addLog('r-log','Measured order p ≈ '+p.toFixed(2)+(rootMethod==='newton'?'  (theory: 2)':'  (theory: 1.618)'));}
+    $('r-tbody').innerHTML=D.st.map((p,i)=>`<tr${ok&&i===D.st.length-1?' class="converged"':''}><td>${p.iter}</td><td>${sig(p.x,10)}</td><td>${fmtE(p.fx)}</td><td>${fmtE(p.error)}</td></tr>`).join('');
+    drawRoots(D,rootCurve(D),D.st.length);
+    plot('roots-error-plot',[line(D.st.map(p=>p.iter),D.st.map(p=>pos(p.error)),rootMethod==='bisection'?'Error bound (b−a)/2':'Step |xₙ−xₙ₋₁|',C.a,{mode:'lines+markers'})],layout('Iteration n',{title:'Error',type:'log'}));
+    DATA.r={head:['Root finding: '+RN[rootMethod],'f(x) = '+D.s,'tolerance = '+D.tol,'n\tx\tf(x)\terror'],rows:D.st.map(p=>[p.iter,p.x,p.fx,p.error])};
+  }catch(e){fail('r',RID,e);$('r-tbody').innerHTML='';blank('roots-error-plot','No iterations');try{const f=needFn($('r-fx').value,''),D={f,a:num('r-a',''),b:num('r-b',''),st:[]};const K=rootCurve(D);plot('roots-plot',[line(K.xs,K.ys,'f(x)',C.g,{w:2.5})],layout({title:'x',range:K.xr},{title:'f(x)',range:K.yr}));}catch(_){blank('roots-plot','Check the input');}}
+}
+function stopAnim(){if(animTimer){clearInterval(animTimer);animTimer=null;}}
+function animateRoots(){
+  runRoots();if(!DATA.r)return;
+  const D=readRoots(),K=rootCurve(D);stepGeometry(D,K);let i=1;drawRoots(D,K,1);
+  if(D.st.length===1)return;
+  animTimer=setInterval(()=>{i++;drawRoots(D,K,i);if(i>=D.st.length)stopAnim();},+$('r-speed').value);
+}
+
+/* ════════ DERIVATIVES ════════ */
+const DERIV_PRESETS=[['sin(x)·e^(−x/4)','sin(x)*exp(-x/4)','cos(x)*exp(-x/4) - sin(x)*exp(-x/4)/4','1','0','2pi'],['x³ − 3x','x^3 - 3x','3x^2 - 3','1.5','-2','3'],['ln(x+1)','ln(x+1)','1/(x+1)','1','0','5'],
+  ['x²·cos(x)','x^2*cos(x)','2x*cos(x) - x^2*sin(x)','1','0','2pi'],['1/(1+x²)  Lorentzian','1/(1+x^2)','-2x/(1+x^2)^2','1','-3','3'],['e^(−x²)  Gaussian','exp(-x^2)','-2x*exp(-x^2)','0.5','-2','2'],['sin(x)/x','sin(x)/x','(x*cos(x) - sin(x))/x^2','1','-10','10']];
+let derivMethod='forward';
+const DM={forward:{n:'Forward',o:'O(h)',t:"f'(x)\\approx\\dfrac{f(x+h)-f(x)}{h}",f:fwdD,c:C.p},backward:{n:'Backward',o:'O(h)',t:"f'(x)\\approx\\dfrac{f(x)-f(x-h)}{h}",f:bwdD,c:C.a},
+  central:{n:'Central',o:'O(h²)',t:"f'(x)\\approx\\dfrac{f(x+h)-f(x-h)}{2h}",f:cenD1,c:C.g},second:{n:"Central f″",o:'O(h²)',t:"f''(x)\\approx\\dfrac{f(x+h)-2f(x)+f(x-h)}{h^2}",f:cenD2,c:C.c}};
+function setDerivMethod(m,el){derivMethod=m;pick('#panel-deriv .method-chips',el);runDeriv();}
+function runDeriv(){
+  const M=DM[derivMethod],two=derivMethod==='second',nm=two?'f″':'f′';setTex('deriv-formula',M.t);
+  $('d-lab-num').textContent=nm+'(x₀) NUMERICAL';
+  try{
+    const s=$('d-fx').value,ds=$('d-dfx').value.trim(),f=guard(needFn(s,'f(x)')),df=ds?guard(makeFn(ds)):null;
+    const x0=num('d-x0','x point'),h=num('d-h','Step size h'),a=num('d-a','Plot range a'),b=num('d-b','Plot range b'),w=[];
+    if(h<=0)throw new Error('h must be positive.');if(a>=b)throw new Error('Plot range: a must be smaller than b.');
+    if(!Number.isFinite(f(x0)))throw new Error('f(x) is not defined at x = '+x0+'.');
+    const D1=df||(x=>refD(f,x)),ref1=D1(x0),ref2=refD(D1,x0),ref=two?ref2:ref1,v=M.f(f,x0,h),err=Math.abs(v-ref);
+    if(!Number.isFinite(v))throw new Error('f(x) is not defined at x ± h. Use a smaller h.');
+    if(df&&Math.abs(ref1-refD(f,x0))>1e-4*(1+Math.abs(ref1)))w.push("The f'(x) you typed is not the derivative of f(x), so the errors shown are not correct.");warn('d',w);
+    $('d-lab-ana').textContent=df?(two?'f″(x₀) FROM f′(x)':'f′(x₀) EXACT'):nm+'(x₀) REFERENCE';
+    $('d-num').textContent=sig(v,9);$('d-ana').textContent=sig(ref,9);$('d-err').textContent=fmtE(err);
+    clearLog('d-log');addLog('d-log','f(x) = '+s+'  at x₀ = '+sig(x0,8)+',  h = '+sig(h,6),'log-info');
+    ['forward','backward','central'].forEach(k=>{const q=DM[k].f(f,x0,h);addLog('d-log',(DM[k].n+' f′').padEnd(12)+sig(q,10).padEnd(15)+'error '+fmtE(Math.abs(q-ref1)),k===derivMethod?'log-ok':'');});
+    {const q=cenD2(f,x0,h);addLog('d-log','Central f″'.padEnd(12)+sig(q,10).padEnd(15)+'error '+fmtE(Math.abs(q-ref2)),two?'log-ok':'');}
+    if(!df)addLog('d-log','No f′(x) typed: errors use a high-accuracy numerical reference.','log-warn');
+    const xs=linspace(a,b,501),fin=q=>q.map(y=>Number.isFinite(y)?y:null),cur=xs.map(x=>M.f(f,x,h));
+    const tr=[line(xs,fin(xs.map(f)),'f(x)',C.g,{w:2.5}),line(xs,fin(cur),nm+' numerical, h = '+sig(h,4),C.a,{dash:'dash'})];
+    if(df)tr.push(line(xs,fin(xs.map(two?(x=>cenD1(df,x,1e-4)):df)),nm+' exact',C.c,{w:1.5}));
+    tr.push({x:[x0],y:[v],type:'scatter',mode:'markers',name:nm+'(x₀)',marker:{color:C.r,size:10,symbol:'diamond'}});
+    const all=tr.slice(0,3).flatMap(t=>t.y).filter(Number.isFinite).sort((p,q)=>p-q),q1=all[Math.floor(all.length*.01)],q2=all[Math.floor(all.length*.99)],pd=.12*(q2-q1||1);
+    plot('deriv-plot',tr,layout('x',{title:'value',range:[Math.min(q1,v)-pd,Math.max(q2,v)+pd]}));
+    const hs=[];for(let e=0;e>=-12;e-=.1)hs.push(Math.pow(10,e));
+    plot('deriv-error-plot',Object.keys(DM).map(k=>line(hs,hs.map(q=>pos(Math.abs(DM[k].f(f,x0,q)-(k==='second'?ref2:ref1)))),DM[k].n+' '+DM[k].o,DM[k].c,{w:k===derivMethod?2.8:1.4})).concat([]),
+      layout({title:'h',type:'log'},{title:'|Error|',type:'log'},{shapes:[{type:'line',x0:h,x1:h,yref:'paper',y0:0,y1:1,line:{color:C.r,width:1,dash:'dot'}}],margin:{l:58,r:16,t:52,b:52}}));
+    const ks=Object.keys(DM),es=ks.map(k=>Math.abs(DM[k].f(f,x0,h)-(k==='second'?ref2:ref1)));
+    plot('deriv-compare-plot',[{x:ks.map(k=>DM[k].n),y:es.map(pos),type:'bar',marker:{color:ks.map(k=>DM[k].c)},text:es.map(fmtE),textposition:'outside',cliponaxis:false,textfont:{color:'#e8f4f8',size:12},hovertemplate:'%{x}: %{text}<extra></extra>'}],
+      layout('',barAxis('|Error| at x₀',es),{margin:{l:62,r:12,t:16,b:32}}));
+    DATA.d={head:['Numerical derivatives of f(x) = '+s,'x0 = '+x0+'  h = '+h,(df?"exact f' = "+ds:'reference: Richardson extrapolation'),'method\tvalue\treference\terror'],rows:ks.map((k,i)=>[k==='second'?'central_f2':k,DM[k].f(f,x0,h),k==='second'?ref2:ref1,es[i]])};
+  }catch(e){fail('d',['d-num','d-ana','d-err'],e);['deriv-plot','deriv-error-plot','deriv-compare-plot'].forEach(i=>blank(i,'Check the input'));}
+}
+
+/* ════════ INTEGRATION ════════ */
+const INTEG_PRESETS=[['∫ sin(x) dx on [0, π] = 2','sin(x)','-cos(x)','0','pi'],['∫ x² dx on [0, 1] = 1/3','x^2','x^3/3','0','1'],['∫ e^(−x²) dx on [0, 2] = (√π/2) erf(2)','exp(-x^2)','sqrt(pi)/2*erf(x)','0','2'],['∫ x·sin(x) dx on [0, π] = π','x*sin(x)','sin(x) - x*cos(x)','0','pi'],
+  ['∫ 1/x dx on [1, 3] = ln 3','1/x','ln(x)','1','3'],['∫ √(1−x²) dx on [0, 1] = π/4','sqrt(1-x^2)','(x*sqrt(1-x^2) + asin(x))/2','0','1'],['∫ eˣ dx on [0, 1] = e − 1','exp(x)','exp(x)','0','1']];
+let integMethod='trap';
+const IT={trap:'\\int_a^b f\\,dx\\approx\\frac h2\\Bigl[f_0+2\\sum_{i=1}^{N-1}f_i+f_N\\Bigr]',simpson:'\\int_a^b f\\,dx\\approx\\frac h3\\bigl[f_0+4f_1+2f_2+\\cdots+4f_{N-1}+f_N\\bigr]',both:'\\text{errors:}\\;\\;T_N\\sim h^2,\\;\\;S_N\\sim h^4'};
+function setIntegMethod(m,el){integMethod=m;pick('#panel-integ .method-chips',el);runInteg();}
+const IID=['i-trap-res','i-simp-res','i-exact-res','i-trap-err','i-simp-err','i-n-disp'];
+/* reference value: Gauss-Legendre on more and more panels until it stops changing */
+function refInt(f,a,b){let p=NaN;for(let m=4;m<=4096;m*=4){let s=0;const h=(b-a)/m;for(let i=0;i<m;i++)s+=gaussLeg(f,a+i*h,a+(i+1)*h,12);if(Math.abs(s-p)<1e-12*(1+Math.abs(s)))return s;p=s;}return p;}
+function runInteg(){
+  setTex('integ-formula',IT[integMethod]);
+  try{
+    const s=$('i-fx').value,Fs=$('i-exact').value.trim(),f=guard(needFn(s,'f(x)')),a=num('i-a','a'),b=num('i-b','b'),n=Math.round(num('i-n','N')),w=[];
+    if(a>=b)throw new Error('a must be smaller than b.');if(n<1||n>100000)throw new Error('N must be between 1 and 100 000.');
+    const xs=linspace(a,b,601),ys=xs.map(f);
+    if(ys.some(y=>!Number.isFinite(y)))throw new Error('f(x) is infinite or undefined on [a, b], for example at x = '+sig(xs[ys.findIndex(y=>!Number.isFinite(y))],5)+'.');
+    const m=n%2?n+1:n,T=trapz(f,a,b,n),S=simps(f,a,b,m),num0=refInt(f,a,b);let ex=num0,given=false;
+    if(!Number.isFinite(T)||!Number.isFinite(S))throw new Error('f(x) is infinite or undefined at one of the grid points.');
+    if(Fs){const F=guard(makeFn(Fs));ex=F(b)-F(a);given=true;if(!Number.isFinite(ex))throw new Error('F(x) is not defined at a or b.');if(Math.abs(ex-num0)>1e-5*(1+Math.abs(num0)))w.push('F(b) − F(a) does not match the numerical integral ('+sig(num0,8)+'). The F(x) you typed is not an antiderivative of f(x).');}
+    if(n%2)w.push('Simpson’s rule needs an even N, so it uses N = '+m+'.');warn('i',w);
+    $('i-lab-ex').textContent=given?'EXACT':'REFERENCE';
+    [T,S,ex].forEach((v,i)=>$(IID[i]).textContent=sig(v,9));$('i-trap-err').textContent=fmtE(Math.abs(T-ex));$('i-simp-err').textContent=fmtE(Math.abs(S-ex));$('i-n-disp').textContent=n;
+    clearLog('i-log');addLog('i-log','∫ '+s+' dx  from '+sig(a,8)+' to '+sig(b,8)+',  N = '+n,'log-info');
+    addLog('i-log','Trapezoidal  '+sig(T,13)+'   error '+fmtE(Math.abs(T-ex)),'log-ok');addLog('i-log','Simpson      '+sig(S,13)+'   error '+fmtE(Math.abs(S-ex)),'log-ok');
+    addLog('i-log',(given?'Exact        ':'Reference    ')+sig(ex,13)+(given?'':'   (Gauss-Legendre)'));
+    /* picture: the true pieces used by each rule */
+    const tr=[{x:xs,y:ys,type:'scatter',mode:'lines',name:'f(x)',line:{color:C.g,width:2.5},fill:'tozeroy',fillcolor:'rgba(0,255,136,.08)'}],k=Math.min(n,60),h=(b-a)/k;
+    if(integMethod!=='simpson'){const X=[],Y=[];for(let i=0;i<k;i++){const u=a+i*h;X.push(u,u,u+h,u+h,null);Y.push(0,f(u),f(u+h),0,null);}tr.push(line(X,Y,'Trapezoids'+(k<n?' ('+k+' of '+n+' shown)':''),C.a,{w:1.5}));}
+    if(integMethod!=='trap'){const q=Math.min(m,60),g=(b-a)/q,X=[],Y=[];for(let i=0;i<q;i+=2){const u=a+i*g,y0=f(u),y1=f(u+g),y2=f(u+2*g);X.push(u);Y.push(0);for(let j=0;j<=12;j++){const t=j/6;X.push(u+t*g);Y.push(y0*(t-1)*(t-2)/2-y1*t*(t-2)+y2*t*(t-1)/2);}X.push(u+2*g,null);Y.push(0,null);}tr.push(line(X,Y,'Simpson parabolas',C.c,{w:1.5}));}
+    plot('integ-plot',tr,layout('x','f(x)'));
+    const Ns=[];for(let i=1;i<=12;i++)Ns.push(2**i);const eT=Ns.map(q=>Math.abs(trapz(f,a,b,q)-ex)),eS=Ns.map(q=>Math.abs(simps(f,a,b,q)-ex));
+    const slope=e=>{const i=e.findIndex((v,j)=>j>=3&&(v<1e-12||j===8)),j=Math.max(2,i-1);return Math.log(e[j-1]/e[j])/Math.log(2);},sT=slope(eT),sS=slope(eS);
+    if(Number.isFinite(sT)&&Number.isFinite(sS))addLog('i-log','Measured order in h:  Trapezoidal '+sT.toFixed(2)+',  Simpson '+sS.toFixed(2));
+    plot('integ-conv-plot',[line(Ns,eT.map(pos),'Trapezoidal',C.a,{mode:'lines+markers'}),line(Ns,eS.map(pos),'Simpson',C.g,{mode:'lines+markers'})],layout({title:'N',type:'log',dtick:1},{title:'|Error|',type:'log'}));
+    plot('integ-compare-plot',[{x:['Trapezoidal','Simpson'],y:[pos(Math.abs(T-ex)),pos(Math.abs(S-ex))],type:'bar',marker:{color:[C.a,C.g]},text:[fmtE(Math.abs(T-ex)),fmtE(Math.abs(S-ex))],textposition:'outside',cliponaxis:false,textfont:{color:'#e8f4f8',size:12},hovertemplate:'%{x}: %{text}<extra></extra>'}],layout('',barAxis('|Error| for this N',[Math.abs(T-ex),Math.abs(S-ex)]),{margin:{l:62,r:12,t:16,b:32}}));
+    DATA.i={head:['Integral of f(x) = '+s+' from '+a+' to '+b,(given?'exact':'reference')+' = '+ex,'N\ttrapezoidal\tsimpson\terror_trap\terror_simpson'],rows:Ns.map((q,i)=>[q,trapz(f,a,b,q),simps(f,a,b,q),eT[i],eS[i]])};
+  }catch(e){fail('i',IID,e);['integ-plot','integ-conv-plot','integ-compare-plot'].forEach(i=>blank(i,'Check the input'));}
+}
+
+/* ════════ DIFFERENTIAL EQUATIONS ════════ */
+const IVP_PRESETS=[["y′ = −2y + t",'-2y + t','(2t - 1 + 5*exp(-2t))/4','0','5','1','0.1'],['Radioactive decay: y′ = −0.3y','-0.3y','100*exp(-0.3t)','0','15','100','0.5'],['Newton cooling: y′ = −0.2(y − 20)','-0.2*(y - 20)','20 + 70*exp(-0.2t)','0','25','90','0.5'],['Logistic growth: y′ = 0.8y(1 − y/100)','0.8*y*(1 - y/100)','100/(1 + 19*exp(-0.8t))','0','12','5','0.25'],
+  ['RC charging: y′ = (5 − y)/2','(5 - y)/2','5*(1 - exp(-t/2))','0','12','0','0.4'],['Driven: y′ = −y + sin(t)','-y + sin(t)','(sin(t) - cos(t) + 3*exp(-t))/2','0','15','1','0.2'],['Stiff: y′ = −15y (Euler unstable)','-15y','exp(-15t)','0','2','1','0.14']];
+const BVP_PRESETS=[["y″ − y = 0",'0','-1','0','0','1','0','1','sinh(x)/sinh(1)'],['Heated rod: y″ = −1','0','0','-1','0','1','0','0','x*(1-x)/2'],['y″ + 3y′ = 0','3','0','0','0','1','0','1','(1 - exp(-3x))/(1 - exp(-3))'],['Cooling fin: y″ − 4y = 0','0','-4','0','0','1','1','0','sinh(2*(1-x))/sinh(2)'],
+  ['Forced: y″ + 4y = cos(x)','0','4','cos(x)','0','1','0','0','(cos(x) - cos(2x))/3 + (cos(2) - cos(1))/(3*sin(2))*sin(2x)'],['Advection–diffusion: y″ − 20y′ = −20','-20','0','-20','0','1','0','0','x - (exp(20*(x-1)) - exp(-20))/(1 - exp(-20))']];
+const EIG_PRESETS=[['Harmonic oscillator: V = x²','x^2','-7','7','400','4',k=>2*k+1],['Box: V = 0, width 1','0','0','1','200','4',k=>((k+1)*Math.PI)**2],['sech² well: V = −12/cosh²(x)','-12/cosh(x)^2','-12','12','800','3',k=>-((3-k)**2)],['Double well: V = x⁴ − 4x²','x^4 - 4x^2','-4','4','400','4',null],['Finite square well, depth 20','-20*step(1 - abs(x))','-6','6','1206','3',k=>{let l=k*Math.PI/2,u=Math.min((k+1)*Math.PI/2,Math.sqrt(20));for(let i=0;i<80;i++){const m=(l+u)/2;if(m+Math.asin(m/Math.sqrt(20))>(k+1)*Math.PI/2)u=m;else l=m;}return l*l-20;}],['Quartic: V = x⁴','x^4','-4.5','4.5','450','4',null]];
+let odeType='ivp';
+function setODEType(t,el){odeType=t;pick('#ode-type-chips',el);['ivp','bvp','eigen'].forEach(k=>$('ode-'+k+'-section').style.display=k===t?'block':'none');runODE();}
+function toggleChip(el){el.classList.toggle('active');runODE();}
+function runODE(){({ivp:runIVP,bvp:runBVP,eigen:runEigen})[odeType]();}
+function odeFail(e){warn('o',[e.message]);clearLog('o-log');addLog('o-log','✗ '+e.message,'log-err');$('ode-result-display').textContent='—';DATA.o=null;blank('ode-plot','Check the input');blank('ode-error-plot','Check the input');}
+const rows=o=>'<div class="nm-rows">'+o.map(([a,b])=>`<span>${a}</span><b>${b}</b>`).join('')+'</div>';
+/* whole steps of h; the last one is shortened so that the solution ends exactly at t_end */
+function grid(t0,t1,h){const n=Math.max(1,Math.ceil((t1-t0)/h-1e-9)),t=[];for(let i=0;i<=n;i++)t.push(i===n?t1:t0+i*h);return t;}
+function euler(f,ts,y0){const y=[y0];for(let i=1;i<ts.length;i++){const v=y[i-1]+(ts[i]-ts[i-1])*f(ts[i-1],y[i-1]);if(!Number.isFinite(v)||Math.abs(v)>1e100)break;y.push(v);}return y;}
+function rk4(f,ts,y0){const y=[y0];for(let i=1;i<ts.length;i++){const t=ts[i-1],h=ts[i]-t,u=y[i-1],a=f(t,u),b=f(t+h/2,u+h/2*a),c=f(t+h/2,u+h/2*b),d=f(t+h,u+h*c),v=u+h/6*(a+2*b+2*c+d);if(!Number.isFinite(v)||Math.abs(v)>1e100)break;y.push(v);}return y;}
+const half=ts=>{const o=[ts[0]];for(let i=1;i<ts.length;i++)o.push((ts[i-1]+ts[i])/2,ts[i]);return o;};
+function runIVP(){
+  try{
+    const s=$('o-ft').value,f=makeODE1Fn(s),xs=$('o-exact').value.trim(),ex=xs?makeExactFn(xs):null,t0=num('o-t0','t₀'),t1=num('o-tend','t_end'),y0=num('o-y0','y₀'),h=num('o-h','Step size h'),on=k=>$('ivp-'+k+'-chip').classList.contains('active');
+    if(t1<=t0)throw new Error('t_end must be larger than t₀.');if(h<=0)throw new Error('h must be positive.');if((t1-t0)/h>200000)throw new Error('Too many steps (maximum 200 000). Use a larger h.');
+    if(!Number.isFinite(f(t0,y0)))throw new Error('f(t, y) is not defined at the starting point.');if(!on('euler')&&!on('rk4')&&!(ex&&on('exact')))throw new Error('Choose at least one method.');
+    setTex('ode-formula',"y'="+toTex(s,['t','y']));
+    const ts=grid(t0,t1,h),E=euler(f,ts,y0),R=rk4(f,ts,y0),R2=rk4(f,half(ts),y0),n=ts.length,okE=E.length===n,okR=R.length===n&&R2.length===2*n-1,w=[],ref=ex?ex(t1):null;
+    const est=okR?Math.abs(R[n-1]-R2[2*n-2])*16/15:NaN,scale=Math.max(...minmax(R).map(Math.abs));
+    if(!okR)w.push('RK4 blew up at t = '+sig(ts[Math.min(R.length,n)-1],4)+'. Use a smaller h, or the solution really becomes infinite.');else if(!okE||Math.max(...minmax(E).map(Math.abs))>20*scale||(on('euler')&&ex&&E.length>4&&Math.abs(E[n-1]-ref)>.5*scale))w.push('Euler is unstable or very inaccurate with this h. Use a smaller h.');
+    if(ex&&okR){if(Math.abs(ex(t0)-y0)>1e-6*(1+Math.abs(y0)))w.push('The exact solution you typed gives y(t₀) = '+sig(ex(t0),6)+', not y₀ = '+sig(y0,6)+'.');else if(Math.abs(R2[2*n-2]-ref)>1e-3*scale+20*est)w.push('The exact solution you typed does not solve this equation.');}
+    warn('o',w);
+    const k=thin(n),tr=[];if(on('euler'))tr.push(line(k.map(i=>ts[i]),k.map(i=>E[i]),'Euler',C.a,{dash:'dash',mode:n<=60?'lines+markers':'lines'}));if(on('rk4'))tr.push(line(k.map(i=>ts[i]),k.map(i=>R[i]),'RK4',C.g,{w:2.5,mode:n<=60?'lines+markers':'lines'}));
+    if(ex&&on('exact')){const T=linspace(t0,t1,601);tr.push(line(T,T.map(ex),'Exact',C.c,{w:1.5}));}
+    const [lo,hi]=minmax(R),pd=.15*(hi-lo||1),[eL,eH]=minmax(E),far=on('euler')&&(eH>hi+3*(hi-lo||1)||eL<lo-3*(hi-lo||1));
+    plot('ode-plot',tr,layout('t',far?{title:'y(t)',range:[lo-pd,hi+pd]}:'y(t)'));
+    const er=[];if(ex){er.push(line(k.map(i=>ts[i]),k.map(i=>pos(Math.abs(E[i]-ex(ts[i])))),'Euler error',C.a),line(k.map(i=>ts[i]),k.map(i=>pos(Math.abs(R[i]-ex(ts[i])))),'RK4 error',C.g));}
+    else er.push(line(k.map(i=>ts[i]),k.map(i=>pos(Math.abs(E[i]-R2[2*i]))),'Euler error (against RK4 with h/2)',C.a),line(k.map(i=>ts[i]),k.map(i=>pos(Math.abs(R[i]-R2[2*i])*16/15)),'RK4 error (h against h/2)',C.g));
+    plot('ode-error-plot',er,layout('t',{title:'|Error|',type:'log'}));
+    const O=[['t_end',sig(t1,6)],['Euler y',okE?sig(E[n-1],8):'diverged'],['RK4 y',okR?sig(R[n-1],10):'diverged']];
+    if(ex)O.push(['Exact y',sig(ref,10)],['Euler error',okE?fmtE(Math.abs(E[n-1]-ref)):'—'],['RK4 error',okR?fmtE(Math.abs(R[n-1]-ref)):'—']);else O.push(['RK4 error estimate',okR?'≈ '+fmtE(est):'—']);
+    $('ode-result-display').innerHTML=rows(O);
+    clearLog('o-log');addLog('o-log','y′ = '+s+',  y('+sig(t0,6)+') = '+sig(y0,6),'log-info');addLog('o-log',(n-1)+' steps, h = '+sig(h,6)+(Math.abs(ts[n-1]-ts[n-2]-h)>1e-9*h?' (last step '+sig(ts[n-1]-ts[n-2],4)+')':''),'log-ok');
+    DATA.o={head:["IVP y' = "+s,'y0 = '+y0+'  h = '+h,'t\ty_euler\ty_rk4'+(ex?'\ty_exact':'')],rows:ts.map((t,i)=>[t,E[i]??'nan',R[i]??'nan',...(ex?[ex(t)]:[])])};
+  }catch(e){odeFail(e);}
+}
+/* y'' + p y' + q y = r with central differences and the Thomas algorithm */
+function fdm(p,q,r,a,b,ya,yb,n){
+  const h=(b-a)/(n+1),x=linspace(a,b,n+2),c=new Float64Array(n+1),d=new Float64Array(n+1),y=new Array(n+2);let pe=0;
+  for(let i=1;i<=n;i++){const P=p(x[i]),Q=q(x[i]),R=r(x[i]);if(![P,Q,R].every(Number.isFinite))throw new Error('p, q or r is not defined at x = '+sig(x[i],5)+'.');
+    const lo=1-h*P/2,up=1+h*P/2;let m=-2+h*h*Q,s=h*h*R;pe=Math.max(pe,Math.abs(h*P/2));
+    if(i===1)s-=lo*ya;if(i===n)s-=up*yb;if(i>1){m-=lo*c[i-1];s-=lo*d[i-1];}
+    if(Math.abs(m)<1e-13)throw new Error('This problem has no unique solution (the matrix is singular).');
+    c[i]=up/m;d[i]=s/m;}
+  y[0]=ya;y[n+1]=yb;for(let i=n;i>=1;i--)y[i]=d[i]-(i<n?c[i]*y[i+1]:0);
+  return{x,y,h,pe};
+}
+function runBVP(){
+  try{
+    const S=['px','qx','rx'].map(k=>$('b-'+k).value),[p,q,r]=S.map((s,i)=>guard(needFn(s,'pqr'[i]+'(x)'))),a=num('b-a','a'),b=num('b-b','b'),ya=num('b-ya','y(a)'),yb=num('b-yb','y(b)'),n=Math.round(num('b-n','N')),xs=$('b-exact').value.trim(),ex=xs?guard(makeFn(xs)):null,w=[];
+    if(a>=b)throw new Error('a must be smaller than b.');if(n<3||n>20000)throw new Error('N must be between 3 and 20 000.');
+    const T=s=>toTex(s,['x']),z=s=>/^\s*[-+]?0(\.0*)?\s*$/.test(s);setTex('bvp-formula',"y''"+(z(S[0])?'':'+\\left('+T(S[0])+"\\right)y'")+(z(S[1])?'':'+\\left('+T(S[1])+'\\right)y')+'='+T(S[2]));
+    const A=fdm(p,q,r,a,b,ya,yb,n),B=fdm(p,q,r,a,b,ya,yb,2*n+1),est=A.y.map((v,i)=>Math.abs(v-B.y[2*i])*4/3),fine=A.y.map((v,i)=>B.y[2*i]+(B.y[2*i]-v)/3),eg=ex?A.x.map((x,i)=>Math.abs(A.y[i]-ex(x))):null,eM=minmax(eg||est)[1],sc=Math.max(...minmax(A.y).map(Math.abs));
+    if(A.pe>1)w.push('The grid is too coarse for the y′ term (|p|h/2 = '+sig(A.pe,3)+' > 1), so the solution can oscillate. Increase N.');
+    if(ex&&A.pe<=1){const m=minmax(fine.map((v,i)=>Math.abs(v-ex(A.x[i]))))[1];if(!(m<=.02*sc+minmax(est)[1]))w.push('The exact solution you typed does not solve this problem.');}
+    if(minmax(est)[1]>.2*sc)w.push('The result changes a lot with N. The problem is close to having no unique solution, or N is too small.');warn('o',w);
+    const X=linspace(a,b,601),tr=[line(A.x,A.y,'Finite differences',C.g,{w:2.5,mode:n<=80?'lines+markers':'lines'})];if(ex)tr.push(line(X,X.map(ex),'Exact',C.c,{w:1.5,dash:'dot'}));
+    plot('ode-plot',tr,layout('x','y(x)'));
+    plot('ode-error-plot',[line(A.x,(eg||est).map(pos),ex?'|Error|':'Estimated error (N against 2N+1)',C.r)],layout('x',{title:'|Error|',type:'log'}));
+    const mid=Math.round((n+1)/2);$('ode-result-display').innerHTML=rows([['y('+sig(A.x[mid],5)+')',sig(A.y[mid],9)],...(ex?[['Exact',sig(ex(A.x[mid]),9)]]:[]),[ex?'Largest error':'Largest error (estimate)',fmtE(eM)],['Grid step h',sig(A.h,5)]]);
+    clearLog('o-log');addLog('o-log',"y″ + ("+S[0]+")y′ + ("+S[1]+")y = "+S[2],'log-info');addLog('o-log','y('+sig(a,6)+') = '+sig(ya,6)+',  y('+sig(b,6)+') = '+sig(yb,6),'log-info');addLog('o-log','Tridiagonal system with '+n+' unknowns solved','log-ok');
+    if(ex){const e2=minmax(B.x.map((x,i)=>Math.abs(B.y[i]-ex(x))))[1],o=Math.log2(eM/e2);if(e2>1e-12&&Number.isFinite(o))addLog('o-log','Measured order: '+o.toFixed(2)+'  (theory: 2)');}
+    DATA.o={head:["BVP y'' + p y' + q y = r",'p = '+S[0]+'  q = '+S[1]+'  r = '+S[2],'x\ty_fd'+(ex?'\ty_exact':'\terror_estimate')],rows:A.x.map((x,i)=>[x,A.y[i],ex?ex(x):est[i]])};
+  }catch(e){odeFail(e);}
+}
+const EC=[C.g,C.a,C.c,C.p,C.r,'#7ed4ad','#ff9f7e','#b8a4d4','#e5e56b','#6fa8ff'];
+function runEigen(){
+  try{
+    const s=$('e-vx').value,V=needFn(s,'V(x)'),a=num('e-xmin','x min'),b=num('e-xmax','x max'),N=Math.round(num('e-n','Grid points N')),k=Math.round(num('e-nstates','Number of eigenstates')),st=$('e-E').value.trim(),w=[];
+    if(a>=b)throw new Error('x min must be smaller than x max.');if(N<20||N>20000)throw new Error('Grid points N must be between 20 and 20 000.');if(k<1||k>10)throw new Error('Choose between 1 and 10 eigenstates.');
+    setTex('eig-formula',"-\\psi''+V\\psi=E\\psi,\\quad V(x)="+toTex(s,['x']));
+    const S=eigSetup(V,a,b,N),vi=S.v.slice(1,-1),[v0]=minmax(vi),lo=st?num('e-E','Start energy'):v0-1e-9*(1+Math.abs(v0)),n0=countBelow(S,lo);let hi=Math.max(lo,v0)+1;
+    for(let i=0;countBelow(S,hi)<n0+k;i++){hi=lo+2*(hi-lo);if(i>60)throw new Error('Not enough levels on this grid.');}
+    const ev=findEigenvals(V,a,b,lo,hi,N,k);
+    let finer=[];try{finer=findEigenvals(V,a,b,lo,hi,2*N,k);}catch(_){}
+    const P=EIG_PRESETS.find(p=>p[1]===s.trim()&&+p[2]===a&&+p[3]===b),ex=P&&P[6],lv=ev.map(o=>({...o,...eigFunction(S,o.E)}));
+    const flat=minmax(vi)[1]-v0<1e-12,edge=Math.min(S.v[1],S.v[N-1]);
+    if(!flat&&lv.some(o=>o.E>edge))w.push('Levels above V at the edges ('+sig(edge,4)+') come from the walls at x min and x max, not from V(x). Widen the domain or ask for fewer states.');
+    else if(!flat&&lv.some(o=>{const m=minmax(o.psi.map(Math.abs))[1];return Math.max(Math.abs(o.psi[Math.round(N*.01)]),Math.abs(o.psi[Math.round(N*.99)]))>1e-2*m;}))w.push('ψ has not decayed at the edges. Widen the domain.');warn('o',w);
+    const er=lv.map((o,i)=>ex?Math.abs(o.E-ex(o.k)):finer[i]?Math.abs(finer[i].E-o.E)*16/15:NaN);
+    $('ode-result-display').innerHTML='<table><thead><tr><th>n</th><th>Eₙ</th>'+(ex?'<th>Exact</th>':'')+'<th>'+(ex?'Error':'Error est.')+'</th></tr></thead><tbody>'+lv.map((o,i)=>`<tr><td>${o.k}</td><td>${sig(o.E,9)}</td>${ex?'<td>'+sig(ex(o.k),9)+'</td>':''}<td>${fmtE(er[i])}</td></tr>`).join('')+'</tbody></table>';
+    clearLog('o-log');addLog('o-log','−ψ″ + V(x)ψ = Eψ,  V(x) = '+s,'log-info');addLog('o-log','ψ = 0 at x = '+sig(a,6)+' and x = '+sig(b,6)+',  N = '+N,'log-info');addLog('o-log','✓ '+lv.length+' levels found by counting nodes; none is skipped','log-ok');
+    const X=linspace(a,b,801),E=lv.map(o=>o.E),top=E[E.length-1],gap=E.length>1?(top-E[0])/(E.length-1):Math.max(top-v0,1e-6),amp=.42*gap,yl=Math.min(v0,E[0]-amp),yh=top+1.2*gap;
+    const tr=[line(X,X.map(V),'V(x)',C.m,{w:2})];
+    lv.forEach((o,i)=>{const m=minmax(o.psi.map(Math.abs))[1],q=thin(o.x.length,1200);tr.push({...line([a,b],[o.E,o.E],'',EC[i],{w:1,dash:'dot'}),showlegend:false,hoverinfo:'skip'},line(q.map(j=>o.x[j]),q.map(j=>o.E+amp*o.psi[j]/m),'ψ'+sub(o.k)+'  E = '+sig(o.E,5),EC[i]));});
+    plot('ode-plot',tr,layout('x',{title:'Energy (ψ drawn on its level)',range:[yl-.06*(yh-yl),yh]},{margin:{l:58,r:16,t:52,b:52}}));
+    plot('ode-error-plot',lv.map((o,i)=>line(o.x,o.psi.map(v=>v*v),'|ψ'+sub(o.k)+'|²',EC[i],{w:1.8})),layout('x','|ψ|²  (area = 1)'));
+    DATA.o={head:["-psi'' + V psi = E psi,  V(x) = "+s,...lv.map((o,i)=>'E_'+o.k+' = '+o.E.toPrecision(12)+'   error '+fmtE(er[i])),'x\t'+lv.map(o=>'psi_'+o.k).join('\t')],rows:lv[0].x.map((x,j)=>[x,...lv.map(o=>o.psi[j])])};
+  }catch(e){odeFail(e);}
+}
+const sub=k=>String(k).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
+
+/* ════════ PRESETS AND START ════════ */
+const PRE=[['r-preset',ROOT_PRESETS,['r-fx','r-dfx','r-a','r-b'],runRoots],['d-preset',DERIV_PRESETS,['d-fx','d-dfx','d-x0','d-a','d-b'],runDeriv],['i-preset',INTEG_PRESETS,['i-fx','i-exact','i-a','i-b'],runInteg],
+  ['o-preset',IVP_PRESETS,['o-ft','o-exact','o-t0','o-tend','o-y0','o-h'],runODE],['b-preset',BVP_PRESETS,['b-px','b-qx','b-rx','b-a','b-b','b-ya','b-yb','b-exact'],runODE],['e-preset',EIG_PRESETS,['e-vx','e-xmin','e-xmax','e-n','e-nstates'],runODE]];
+PRE.forEach(([id,L,F,run])=>{
+  const s=$(id);s.innerHTML=L.map((p,i)=>`<option value="${i}">${p[0]}</option>`).join('')+'<option value="" disabled hidden>your own input</option>';
+  s.onchange=()=>{const p=L[+s.value];if(!p)return;F.forEach((k,i)=>$(k).value=p[i+1]);if(id==='e-preset')$('e-E').value='';run();};
+  F.forEach(k=>$(k).addEventListener('input',()=>{if(k!=='o-h'&&k!=='e-n'&&k!=='e-nstates')s.value='';}));
+  F.forEach((k,i)=>$(k).value=L[0][i+1]);
+});
+$('r-speed').addEventListener('input',function(){$('r-speed-label').textContent=this.value+' ms';if(animTimer)animateRoots();});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;const p=e.target.closest('.tab-panel');if(p)({'panel-roots':runRoots,'panel-deriv':runDeriv,'panel-integ':runInteg,'panel-ode':runODE})[p.id]();});
+function start(){flushTex();switchTab('roots');}
+if(document.readyState==='complete')start();else window.addEventListener('load',start);
+</script>
 <script src="../../contrast-guard.js"></script>
 </body>
 </html>

@@ -6,8 +6,7 @@
 <title>Matrix3D Lab · 3D Homogeneous Transformations</title>
 <meta name="description" content="Interactive laboratory for 3D rotation, scaling and translation matrices in homogeneous coordinates: composition order, inverse, determinant, axis–angle, quaternions and gimbal lock.">
 <script>
-try{var _t=localStorage.getItem('mat3d-theme');if(_t==='day'||_t==='night')document.documentElement.setAttribute('data-theme',_t);
-else if(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','day');}catch(_){}
+try{document.documentElement.setAttribute('data-theme',localStorage.getItem('siteTheme')==='night'?'night':'day');}catch(_){document.documentElement.setAttribute('data-theme','day');}
 window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg:{fontCache:'global'},
   options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};
 </script>
@@ -75,6 +74,9 @@ header{display:flex;align-items:center;gap:14px;padding:10px 20px;background:var
   .lp{border-right:0;border-bottom:1px solid var(--border);order:2}
   .center{order:1}
   .rp{order:3}
+  table.t{display:block;overflow-x:auto}
+  .doc{padding:22px 16px 60px}.doc p,.doc li,.card p{overflow-wrap:break-word}
+  .doc p{overflow-x:auto;overflow-y:hidden}
   header{padding:10px 14px}.tabs{padding:0 10px}
 }
 
@@ -149,6 +151,7 @@ select.full{width:100%;padding:6px 8px;border:1px solid var(--border2);border-ra
 .mx.out span{color:var(--ok);font-weight:600}
 
 /* right panel */
+.rp>div+div{margin-top:18px}
 .mtabs{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:10px}
 .mtabs button{flex:1;min-width:42px;padding:5px 4px;border:1px solid var(--border2);background:var(--surf);border-radius:5px;font-family:var(--mono);font-size:12px;font-weight:600;cursor:pointer;color:var(--muted)}
 .mtabs button[aria-selected="true"]{color:var(--accent);border-color:var(--accent)}
@@ -217,7 +220,7 @@ mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%}
 <header>
   <div class="brand"><b>Matrix<span>3D</span> Lab</b><small>3D homogeneous transformations · rotation · scaling · translation · 4×4 matrices</small></div>
   <div class="hdr-r">
-    <button class="pill" id="themeBtn" type="button" aria-pressed="false">Light mode</button>
+    <button class="pill" id="themeBtn" type="button">Light mode</button>
   </div>
 </header>
 
@@ -702,6 +705,7 @@ const st=JSON.parse(JSON.stringify(DEF));
 st.view={az:-35,el:22,zoom:1};
 st.show={ghost:true,trace:true,body:true,axis:false,wire:false,grid:true,sphere:false};
 const anim={k:5,t:0,playing:false,last:null};
+const active=()=>anim.playing||anim.t>0; // inside a stage: running, or paused part-way
 let inspTab='M';
 
 /* stages: S, R1, R2, R3, T */
@@ -721,10 +725,17 @@ const PAL={
   day:{bg:'#ffffff',grid:'rgba(80,100,130,.18)',orig:'110,125,145',sc:'10,120,168',ax:'207,42,59',ay:'23,136,75',az:'31,107,208',tr:'194,90,6',text:'#152130',dim:'#6b7d90',kax:'169,99,0',fillA:.42}
 };
 let theme=document.documentElement.getAttribute('data-theme')==='day'?'day':'night';
-function setTheme(t){theme=t;document.documentElement.setAttribute('data-theme',t);
-  try{localStorage.setItem('mat3d-theme',t);}catch(_){}
-  $('themeBtn').textContent=t==='day'?'Dark mode':'Light mode';$('themeBtn').setAttribute('aria-pressed',String(t==='day'));render();}
-$('themeBtn').addEventListener('click',()=>setTheme(theme==='day'?'night':'day'));
+function showTheme(t){theme=t;document.documentElement.setAttribute('data-theme',t);
+  $('themeBtn').textContent=t==='day'?'Dark mode':'Light mode';render();}
+/* Night/Day follows the choice of the whole site (localStorage "siteTheme"); day when nothing is stored */
+window.__siteTheme=(function(){
+  const KEY='siteTheme';let own='';
+  const mode=()=>{let m='';try{m=localStorage.getItem(KEY)||'';}catch(_){m=own;}return m==='night'?'night':'day';};
+  const apply=()=>{const m=mode();showTheme(m);try{if(window.parent!==window&&window.parent.__siteThemeSync)window.parent.__siteThemeSync(m);}catch(_){}};
+  window.addEventListener('storage',e=>{if(e.key===KEY)apply();});
+  return{mode,apply,set:m=>{own=m;try{localStorage.setItem(KEY,m);}catch(_){}apply();}};
+})();
+$('themeBtn').addEventListener('click',()=>window.__siteTheme.set(theme==='day'?'night':'day'));
 
 /* ───────── build controls ───────── */
 function slider(parent,{id,lab,cls,min,max,step,val,fmt}){
@@ -822,17 +833,17 @@ function loadPreset(name){
   const pn=$('presetNote');if(p.note){pn.innerHTML=p.note;pn.hidden=false;}else{pn.hidden=true;}
   buildProbe();changed(true);
 }
-$('preset').addEventListener('change',e=>{const v=e.target.value;loadPreset(v);e.target.value='';if(PRESETS[v]&&PRESETS[v].play){stop();anim.k=0;play();}});
+$('preset').addEventListener('change',e=>{const v=e.target.value;loadPreset(v);e.target.value='';if(PRESETS[v]&&PRESETS[v].play){stop();anim.k=0;anim.t=0;play();}});
 document.querySelectorAll('[data-load]').forEach(b=>b.addEventListener('click',()=>{
   loadPreset(b.dataset.load);if(b.dataset.tab)inspTab=b.dataset.tab;showTab('sim');changed();toast('Loaded in simulator');
-  const pr=PRESETS[b.dataset.load];if(pr&&pr.play){stop();anim.k=0;play();}}));
+  const pr=PRESETS[b.dataset.load];if(pr&&pr.play){stop();anim.k=0;anim.t=0;play();}}));
 
 /* ───────── animation ───────── */
 function stop(){anim.playing=false;anim.last=null;$('play').textContent='▶ Play';}
 function play(){
   if(anim.playing){stop();updateAll();return;}
-  if(anim.k>=5){anim.k=0;}
-  anim.t=0;anim.playing=true;anim.last=null;$('play').textContent='❚❚ Pause';requestAnimationFrame(tick);
+  if(anim.k>=5){anim.k=0;anim.t=0;}
+  anim.playing=true;anim.last=null;$('play').textContent='❚❚ Pause';requestAnimationFrame(tick);
 }
 function tick(ts){
   if(!anim.playing)return;
@@ -846,7 +857,7 @@ function tick(ts){
 function goto(k){stop();anim.k=Math.max(0,Math.min(5,k));anim.t=0;updateAll();}
 $('play').addEventListener('click',play);
 $('fwd').addEventListener('click',()=>goto(anim.k+1));
-$('back').addEventListener('click',()=>goto(anim.k-1));
+$('back').addEventListener('click',()=>goto(anim.t>0?anim.k:anim.k-1));
 
 /* ───────── projection & rendering ───────── */
 const CV=$('c3d'),CTX=CV.getContext('2d');
@@ -896,7 +907,7 @@ function mesh(M,col,mode){ // mode: 'main' | 'ghost' | 'faint'
 }
 function currentMatrix(L,C){return anim.k>=5?C[5]:mul(L[anim.k].M(anim.t),C[anim.k]);}
 function colorFor(L){ // colour of the most recently applied stage
-  const idx=anim.playing?anim.k:anim.k-1;if(idx<0)return'orig';return L[Math.min(idx,4)].col;
+  const idx=active()?anim.k:anim.k-1;if(idx<0)return'orig';return L[Math.min(idx,4)].col;
 }
 function render(){
   if(!W)return;viewMat();const P=PAL[theme];
@@ -912,7 +923,7 @@ function render(){
   // ghosts
   if(st.show.ghost){
     mesh(I4(),'orig','ghost');
-    const prevIdx=anim.playing?anim.k:anim.k-1;
+    const prevIdx=active()?anim.k:anim.k-1;
     if(prevIdx>=1){mesh(C[prevIdx],L[prevIdx-1].col,'faint');}
   }
   mesh(M,colorFor(L),'main');
@@ -937,7 +948,7 @@ function render(){
   const P0=probeP();
   if(st.show.trace){
     const pts=[];for(let i=0;i<=Math.min(anim.k,5);i++)pts.push(apply(C[i],P0));
-    if(anim.k<5&&anim.playing)pts.push(apply(M,P0));
+    if(anim.k<5&&active())pts.push(apply(M,P0));
     CTX.strokeStyle=rgba('tr',.8);CTX.lineWidth=1.4;CTX.setLineDash([4,3]);CTX.beginPath();
     pts.forEach((p,i)=>{const q=proj(p);if(!q)return;i?CTX.lineTo(q.x,q.y):CTX.moveTo(q.x,q.y);});CTX.stroke();CTX.setLineDash([]);
     CTX.font='600 11px JetBrains Mono, monospace';
@@ -973,8 +984,8 @@ function formulaHTML(L){
 }
 
 function updatePipe(L){
-  let h=`<button type="button" class="pnode ${anim.k===0?'cur':'done'}" data-k="0">P₀</button>`;
-  L.forEach((s,i)=>{const k=i+1;const cls=(anim.playing&&anim.k===i)?'cur':(!anim.playing&&anim.k===k)?'cur':k<=anim.k?'done':'';
+  let h=`<button type="button" class="pnode ${anim.k===0&&!active()?'cur':'done'}" data-k="0">P₀</button>`;
+  L.forEach((s,i)=>{const k=i+1;const cls=(active()&&anim.k===i)?'cur':(!active()&&anim.k===k)?'cur':k<=anim.k?'done':'';
     const lab=s.id==='S'?'S':s.id==='T'?'T':'R'+SUB[s.axis];
     h+=`<span class="parrow">→</span><button type="button" class="pnode ${cls}" data-k="${k}" title="${s.name}">${lab}</button>`;});
   $('pipe').innerHTML=h;
@@ -984,10 +995,10 @@ function updatePipe(L){
 }
 function updateEq(L,C){
   const P0=probeP();let title,sub,html;
-  if(anim.playing||(anim.k>=1&&anim.k<5)){
-    const i=anim.playing?anim.k:anim.k-1;const t=anim.playing?anim.t:1;const s=L[i];
+  if(active()||(anim.k>=1&&anim.k<5)){
+    const i=active()?anim.k:anim.k-1;const t=active()?anim.t:1;const s=L[i];
     const Ms=s.M(t),pin=apply(C[i],P0),pout=apply(Ms,pin);
-    title=`Step ${i+1} of 5: ${s.name}`;sub=anim.playing?`${Math.round(t*100)} %`:`P${i+1} = ${s.id==='S'?'S':s.id==='T'?'T':'R'+s.axis} · P${i}`;
+    title=`Step ${i+1} of 5: ${s.name}`;sub=active()?`${Math.round(t*100)} %`:`P${i+1} = ${s.id==='S'?'S':s.id==='T'?'T':'R'+s.axis} · P${i}`;
     html=`<div><div class="mlab">${stageTitle(s)}</div>${mx(Ms,'m')}</div><div class="opsym">×</div><div><div class="mlab">P${i}</div>${mx(pin,'v')}</div><div class="opsym">=</div><div><div class="mlab">P${i+1}</div>${mx(pout,'o')}</div>`;
   }else if(anim.k===0){
     title='Original point';sub='Press Play or Step ▶ to start';
@@ -1023,7 +1034,7 @@ function updateInspector(L,C){
 function updatePoints(L,C){
   const P0=probeP();const names=['original','after S',...[0,1,2].map(i=>'after R'+st.order[i]),'after T'];
   let h='';for(let i=0;i<=5;i++){const p=apply(C[i],P0);
-    h+=`<div class="pt ${i===anim.k&&!anim.playing?'cur':''}"><span class="n">P${i} <small style="font-weight:400">${names[i]}</small></span><span class="v">(${fmt(p[0])}, ${fmt(p[1])}, ${fmt(p[2])})</span></div>`;}
+    h+=`<div class="pt ${i===anim.k&&!active()?'cur':''}"><span class="n">P${i} <small style="font-weight:400">${names[i]}</small></span><span class="v">(${fmt(p[0])}, ${fmt(p[1])}, ${fmt(p[2])})</span></div>`;}
   $('pts').innerHTML=h;
 }
 function updateProps(C){
@@ -1049,7 +1060,7 @@ function updateProps(C){
   if(gd<0.5)b.push('<span class="badge bad">Gimbal lock: θ'+mid+' = '+ma+'°</span>');
   else if(gd<10)b.push('<span class="badge warn">Near gimbal lock</span>');
   const sname=anim.k===0?'Original':anim.k===5?'Final':'After step '+anim.k;
-  b.unshift(`<span class="badge">${anim.playing?'Animating':sname}</span>`);
+  b.unshift(`<span class="badge">${anim.playing?'Animating':active()?'Paused':sname}</span>`);
   $('badges').innerHTML=b.join('');
 }
 let frameN=0;
@@ -1095,11 +1106,11 @@ function updateAll(){
   render();updatePipe(L);updateEq(L,C);
   frameN++;if(!anim.playing||frameN%4===0){updateInspector(L,C);updatePoints(L,C);updateProps(C);updateInvariants(L,C);}
 }
-function changed(resetStage){syncInputs();if(resetStage&&!anim.playing){anim.k=5;}updateAll();}
+function changed(resetStage){syncInputs();if(resetStage&&!anim.playing){anim.k=5;anim.t=0;}updateAll();}
 
 /* ───────── copy ───────── */
 function copyMatrix(M,f){
-  const r=[0,1,2,3].map(i=>M.slice(i*4,i*4+4).map(v=>fmt(v)));
+  const r=[0,1,2,3].map(i=>M.slice(i*4,i*4+4).map(v=>String(+(Math.abs(v)<5e-7?0:v).toFixed(6))));
   let s;
   if(f==='tex')s='\\begin{bmatrix}\n'+r.map(x=>x.join(' & ')).join(' \\\\\n')+'\n\\end{bmatrix}';
   else if(f==='np')s='np.array([\n'+r.map(x=>'  ['+x.join(', ')+']').join(',\n')+'\n])';
@@ -1124,13 +1135,15 @@ $('resetAll').addEventListener('click',()=>{loadPreset('default');st.view={az:-3
 
 /* ───────── keyboard ───────── */
 document.addEventListener('keydown',e=>{
-  const tg=e.target.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
+  const tg=e.target.tagName,rng=tg==='INPUT'&&(e.target.type==='range'||e.target.type==='checkbox');
+  if(rng&&(/^(Arrow|Home|End)/.test(e.code)||(e.target.type==='checkbox'&&e.code==='Space')))return; // the control uses these keys itself
+  if((tg==='INPUT'&&!rng)||tg==='SELECT'||tg==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
   if(!$('v-sim').classList.contains('active'))return;
   const d=e.shiftKey?-5:5;const wrap=v=>Math.max(-180,Math.min(180,v));
   switch(e.code){
     case'Space':e.preventDefault();play();break;
     case'ArrowRight':e.preventDefault();goto(anim.k+1);break;
-    case'ArrowLeft':e.preventDefault();goto(anim.k-1);break;
+    case'ArrowLeft':e.preventDefault();goto(anim.t>0?anim.k:anim.k-1);break;
     case'Home':goto(0);break;case'End':goto(5);break;
     case'KeyX':st.ang.x=wrap(st.ang.x+d);changed();break;
     case'KeyY':st.ang.y=wrap(st.ang.y+d);changed();break;
@@ -1154,11 +1167,10 @@ TABS.forEach((t,i)=>{const b=$('t-'+t);b.addEventListener('click',()=>showTab(t)
   b.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=TABS[(i+(e.key==='ArrowRight'?1:TABS.length-1))%TABS.length];showTab(n);$('t-'+n).focus();}});});
 
 /* ───────── init ───────── */
-setTheme(theme);
 buildProbe();syncInputs();
 if('ResizeObserver' in window)new ResizeObserver(()=>{resize();render();}).observe(CV);
 window.addEventListener('resize',()=>{resize();render();});
-resize();updateAll();
+resize();window.__siteTheme.apply();updateAll();
 })();
 </script>
 <script src="../../contrast-guard.js"></script>

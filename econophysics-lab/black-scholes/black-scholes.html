@@ -1067,7 +1067,7 @@ const BS = (function(){
         </button>
         <div class="exp-body"><div class="exp-body-inner">
           <p>${s[1]}</p>
-          <div class="eq">${s[2]}</div>
+          ${s[2] ? `<div class="eq">${s[2]}</div>` : ''}
           <p>${s[3]}</p>
         </div></div>`;
       sg.appendChild(div);
@@ -1593,7 +1593,7 @@ const BS = (function(){
         </button>
         <div class="exp-body"><div class="exp-body-inner">
           <p>${s[1]}</p>
-          <div class="eq">${s[2]}</div>
+          ${s[2] ? `<div class="eq">${s[2]}</div>` : ''}
         </div></div>`;
       dg.appendChild(div);
     });
@@ -2152,7 +2152,7 @@ const BS = (function(){
     speed:(S,K,r,sg,T)=>{ const [d1]=d1d2(S,K,r,sg,T); const g=phi(d1)/(S*sg*Math.sqrt(T));
       return -g/S*(d1/(sg*Math.sqrt(T)) + 1); },
     color:(S,K,r,sg,T)=>{ const [d1,d2]=d1d2(S,K,r,sg,T);
-      return -phi(d1)/(2*S*T*sg*Math.sqrt(T)) * (1 + d1*(2*r*T - d2*sg*Math.sqrt(T))/(sg*Math.sqrt(T)))/365; },
+      return phi(d1)/(2*S*T*sg*Math.sqrt(T)) * (1 + d1*(2*r*T - d2*sg*Math.sqrt(T))/(sg*Math.sqrt(T)))/365; },
     ultima:(S,K,r,sg,T)=>{ const [d1,d2]=d1d2(S,K,r,sg,T); const vg=S*phi(d1)*Math.sqrt(T);
       return -vg/(sg*sg) * (d1*d2*(1-d1*d2) + d1*d1 + d2*d2); }
   };
@@ -2200,7 +2200,7 @@ const BS = (function(){
       meaning:'Speed matters to market makers running large, heavily-hedged option books: it measures how quickly their Gamma itself — and therefore how quickly their hedging burden — changes as the stock moves, which is especially relevant during fast, large price swings.' },
     { id:'color', order:'Third-order', name:'Color', sym:'—',
       defn:'The rate of change of Gamma with respect to time, \\(\\partial\\Gamma/\\partial t = \\partial^3C/\\partial S^2\\partial t\\) — "Gamma decay."',
-      formula:'$$ \\text{Color} = \\frac{\\partial \\Gamma}{\\partial t} = -\\frac{\\phi(d_1)}{2ST\\sigma\\sqrt{T}}\\left[1 + d_1\\frac{2rT - d_2\\sigma\\sqrt{T}}{\\sigma\\sqrt{T}}\\right] $$',
+      formula:'$$ \\text{Color} = \\frac{\\partial \\Gamma}{\\partial t} = \\frac{\\phi(d_1)}{2ST\\sigma\\sqrt{T}}\\left[1 + d_1\\frac{2rT - d_2\\sigma\\sqrt{T}}{\\sigma\\sqrt{T}}\\right] $$',
       meaning:'Color tells a hedger how their Gamma exposure — and hence their hedge-rebalancing risk — will change purely with the passage of time. Near expiry, at-the-money Gamma spikes dramatically, and Color is the rate at which that spike builds, which the animation below makes directly visible.' },
     { id:'ultima', order:'Third-order', name:'Ultima', sym:'—',
       defn:'The third derivative of price with respect to volatility, \\(\\partial^3C/\\partial\\sigma^3 = \\partial\\,\\text{Vomma}/\\partial\\sigma\\) — the sensitivity of Vomma itself to volatility.',
@@ -2758,27 +2758,8 @@ const BS = (function(){
     const K=100, r=0.03, sigma=0.25, T=1, Smax=250, nCells=40;
     const dS = Smax/nCells;
 
-    // Simple conservative finite-volume-style explicit scheme in log-price flux form (schematic)
-    function run(){
-      let V = new Array(nCells);
-      for (let i=0;i<nCells;i++){ const Sc=(i+0.5)*dS; V[i]=Math.max(Sc-K,0); }
-      const dt = 0.4/(sigma*sigma*nCells*nCells);
-      const nT = Math.max(30, Math.ceil(T/dt));
-      const dtA = T/nT;
-      for (let step=0; step<nT; step++){
-        const Vnew = V.slice();
-        for (let i=1;i<nCells-1;i++){
-          const Sc=(i+0.5)*dS;
-          // flux-based diffusion + drift across cell faces (schematic conservative form)
-          const diff = sigma*sigma*Sc*Sc*(V[i+1]-2*V[i]+V[i-1])/(dS*dS);
-          const drift = r*Sc*(V[i+1]-V[i-1])/(2*dS);
-          Vnew[i] = V[i] + dtA*(0.5*diff + drift - r*V[i]);
-        }
-        Vnew[0]=0; Vnew[nCells-1]=Smax-K*Math.exp(-r*(step+1)*dtA);
-        V = Vnew;
-      }
-      return V;
-    }
+    // conservative finite volumes (see bsFV)
+    function run(){ return bsFV(K,r,sigma,T,Smax,nCells); }
     function draw(){
       const V = run();
       const { ctx, w, h } = sizeCanvas(canvas);
@@ -2810,40 +2791,8 @@ const BS = (function(){
     const K=100, r=0.03, sigma=0.25, T=1, Smax=250, nElem=14; // deliberately coarse mesh
     const dS = Smax/nElem;
 
-    function thomasSolve(a,b,c,d){
-      const n=b.length; const cp=new Array(n), dp=new Array(n);
-      cp[0]=c[0]/b[0]; dp[0]=d[0]/b[0];
-      for (let i=1;i<n;i++){ const m=b[i]-a[i]*cp[i-1]; cp[i]=c[i]/m; dp[i]=(d[i]-a[i]*dp[i-1])/m; }
-      const x=new Array(n); x[n-1]=dp[n-1];
-      for (let i=n-2;i>=0;i--) x[i]=dp[i]-cp[i]*x[i+1];
-      return x;
-    }
-
-    // Galerkin FEM with linear "hat" basis functions, backward-Euler in time (schematic, mass+stiffness matrices)
-    function run(){
-      const nT=40, dt=T/nT;
-      let V = new Array(nElem+1);
-      for (let i=0;i<=nElem;i++) V[i]=Math.max(i*dS-K,0);
-      const n = nElem-1;
-      const M=1, h=dS; // mass-matrix / stiffness coefficients (lumped, schematic)
-      const a=new Array(n), b=new Array(n), c=new Array(n);
-      for (let k=0;k<n;k++){
-        const i=k+1, Si=i*dS;
-        const stiff = sigma*sigma*Si*Si/(h*h);
-        const conv = r*Si/(2*h);
-        a[k] = -dt*(0.5*stiff - conv);
-        b[k] = 1 + dt*(stiff + r);
-        c[k] = -dt*(0.5*stiff + conv);
-      }
-      for (let step=0; step<nT; step++){
-        const bdN = Smax-K*Math.exp(-r*(step+1)*dt);
-        const d=new Array(n);
-        for (let k=0;k<n;k++){ d[k]=V[k+1]; if (k===n-1) d[k]-=c[k]*bdN; }
-        const interior=thomasSolve(a,b,c,d);
-        V=[0,...interior,bdN];
-      }
-      return V;
-    }
+    // Galerkin finite elements (see bsFEM)
+    function run(){ return bsFEM(K,r,sigma,T,Smax,nElem,40); }
     function draw(){
       const V = run();
       const { ctx, w, h } = sizeCanvas(canvas);
@@ -3051,17 +3000,13 @@ const BS = (function(){
         const S = S0*Math.exp(j*dx);
         values[i]=Math.max(S-K,0);
       }
+      // node i at step s has children i, i+1, i+2 (down, middle, up) at step s+1
       for (let step=n-1; step>=0; step--){
-        const width = 2*step+1;
-        const next = new Array(width);
-        const offset = n-step;
-        for (let i=0;i<width;i++){
-          next[i] = disc*(pu*values[i+offset-1+1] + pm*values[i+offset] + pd*values[i+offset+1-1]);
-        }
-        // NOTE: index bookkeeping simplified for a schematic recombining trinomial lattice
-        values = next.length ? next : values;
+        const next = new Array(2*step+1);
+        for (let i=0;i<next.length;i++) next[i] = disc*(pu*values[i+2] + pm*values[i+1] + pd*values[i]);
+        values = next;
       }
-      return { price: values[Math.floor(values.length/2)] || 0, pu, pm, pd, dx };
+      return { price: values[0], pu, pm, pd, dx };
     }
 
     function drawTree(n){
@@ -3435,10 +3380,58 @@ const BS = (function(){
   }
 
 /* =====================  COMPARE ALL METHODS  ===================== */
+/* Galerkin finite elements for the Black–Scholes PDE: linear hats on a uniform mesh of n elements,
+   consistent mass matrix, backward Euler in time. Weak form in time-to-expiry t:
+   (V_t,φ) + ½σ²(S²V',φ') − (r−σ²)(S V',φ) + r(V,φ) = 0. Returns the nodal values. */
+window.bsFEM = function(K,r,sigma,T,Smax,n,nT){
+  const h=Smax/n, dt=T/nT, s2=sigma*sigma, m=n-1;
+  const a=new Array(m).fill(0), b=new Array(m).fill(0), c=new Array(m).fill(0);
+  const off=h/6, dia=4*h/6;                               // mass matrix
+  const k=e=>h*(Math.pow(e+1,3)-Math.pow(e,3))/3;         // ∫S²dS/h² over element e
+  for (let q=0;q<m;q++){
+    const i=q+1, kl=k(i-1), kr=k(i);
+    const cl=-h*((i-1)/2+1/3), cr=h*(i/2+1/6);            // ∫S φ'(i∓1) φ(i)
+    const cd=h*((i-1)/2+1/3)-h*(i/2+1/6);
+    a[q]=off+dt*(-0.5*s2*kl-(r-s2)*cl+r*off);
+    b[q]=dia+dt*(0.5*s2*(kl+kr)-(r-s2)*cd+r*dia);
+    c[q]=off+dt*(-0.5*s2*kr-(r-s2)*cr+r*off);
+  }
+  let V=Array.from({length:n+1},(_,i)=>Math.max(i*h-K,0));
+  for (let s=1;s<=nT;s++){
+    const end=Smax-K*Math.exp(-r*s*dt), d=new Array(m), cp=new Array(m), x=new Array(n+1);
+    for (let q=0;q<m;q++) d[q]=off*V[q]+dia*V[q+1]+off*V[q+2];
+    d[m-1]-=c[m-1]*end;
+    cp[0]=c[0]/b[0]; d[0]/=b[0];
+    for (let q=1;q<m;q++){ const w=b[q]-a[q]*cp[q-1]; cp[q]=c[q]/w; d[q]=(d[q]-a[q]*d[q-1])/w; }
+    x[0]=0; x[n]=end; x[m]=d[m-1];
+    for (let q=m-2;q>=0;q--) x[q+1]=d[q]-cp[q]*x[q+2];
+    V=x;
+  }
+  return V;
+};
+/* Conservative finite volumes: V_t = ∂/∂S[½σ²S²V' + (r−σ²)SV] − (2r−σ²)V, explicit in time.
+   What leaves one cell through a face enters its neighbour. Returns the n cell averages. */
+window.bsFV = function(K,r,sigma,T,Smax,n){
+  const h=Smax/n, s2=sigma*sigma, nT=Math.max(30,Math.ceil(T*s2*n*n/0.8)), dt=T/nT;
+  const avg=(l,u)=>u<=K?0:l>=K?(l+u)/2-K:(u-K)*(u-K)/(2*(u-l));
+  let V=Array.from({length:n},(_,i)=>avg(i*h,(i+1)*h));
+  for (let s=1;s<=nT;s++){
+    const flux=new Array(n).fill(0);                      // flux[j]: face S=j·h; zero at S=0
+    for (let j=1;j<n;j++){ const S=j*h; flux[j]=0.5*s2*S*S*(V[j]-V[j-1])/h+(r-s2)*S*(V[j]+V[j-1])/2; }
+    const W=V.slice();
+    for (let i=0;i<n-1;i++) W[i]=V[i]+dt*((flux[i+1]-flux[i])/h-(2*r-s2)*V[i]);
+    W[n-1]=(n-0.5)*h-K*Math.exp(-r*s*dt);
+    V=W;
+  }
+  return V;
+};
+
 function compareAllMethods(params){
-  const {S0,K,r,sigma,T,nS,nT} = params;
+  const {S0,K,r,sigma,T,nT} = params;
+  // grid with S0 exactly on a node, reaching at least 3·max(S0,K)
+  const mS0 = Math.max(3, Math.round(params.nS/3)), nS = Math.ceil(3*Math.max(S0,K)/(S0/mS0));
   const exact = bsCall(S0,K,r,sigma,T);
-  const dS = (S0*3)/nS, Smax = nS*dS;
+  const dS = S0/mS0, Smax = nS*dS;
 
   function thomas(a,b,c,d){
     const n=b.length, cp=new Array(n), dp=new Array(n);
@@ -3448,7 +3441,7 @@ function compareAllMethods(params){
     for (let i=n-2;i>=0;i--) x[i]=dp[i]-cp[i]*x[i+1];
     return x;
   }
-  function priceAt(V,dSg){ const i=Math.round(S0/dSg); return V[i]; }
+  function priceAt(V){ return V[mS0]; }
 
   // Explicit FD
   function explicit(){
@@ -3502,41 +3495,14 @@ function compareAllMethods(params){
     return priceAt(V,dS);
   }
 
-  // Finite Volume (explicit, conservative flux form)
+  // Finite Volume: S0 is a cell face, so interpolate between the four nearest cell averages
   function finiteVolume(){
-    const dt=0.4/(sigma*sigma*nS*nS), steps=Math.max(30,Math.ceil(T/dt)), dtA=T/steps;
-    let V = Array.from({length:nS},(_,i)=>Math.max((i+0.5)*dS-K,0));
-    for (let s=0;s<steps;s++){
-      const Vn=V.slice();
-      for (let i=1;i<nS-1;i++){
-        const Sc=(i+0.5)*dS;
-        const diff=sigma*sigma*Sc*Sc*(V[i+1]-2*V[i]+V[i-1])/(dS*dS);
-        const drift=r*Sc*(V[i+1]-V[i-1])/(2*dS);
-        Vn[i]=V[i]+dtA*(0.5*diff+drift-r*V[i]);
-      }
-      Vn[0]=0; Vn[nS-1]=Smax-K*Math.exp(-r*(s+1)*dtA);
-      V=Vn;
-    }
-    return V[Math.round(S0/dS)];
+    const V = bsFV(K,r,sigma,T,Smax,nS), i = mS0;
+    return (7*(V[i-1]+V[i])-(V[i-2]+V[i+1]))/12;
   }
 
-  // Finite Element (linear hats, backward Euler)
-  function finiteElement(){
-    const dt=T/nT, n=nS-1, h=dS;
-    let V = Array.from({length:nS+1},(_,i)=>Math.max(i*dS-K,0));
-    const a=new Array(n),b=new Array(n),c=new Array(n);
-    for (let k=0;k<n;k++){ const i=k+1, Si=i*dS;
-      const stiff=sigma*sigma*Si*Si/(h*h), conv=r*Si/(2*h);
-      a[k]=-dt*(0.5*stiff-conv); b[k]=1+dt*(stiff+r); c[k]=-dt*(0.5*stiff+conv);
-    }
-    for (let s=0;s<nT;s++){
-      const bdN=Smax-K*Math.exp(-r*(s+1)*dt);
-      const d=new Array(n);
-      for (let k=0;k<n;k++){ d[k]=V[k+1]; if (k===n-1) d[k]-=c[k]*bdN; }
-      V=[0,...thomas(a,b,c,d),bdN];
-    }
-    return priceAt(V,dS);
-  }
+  // Finite Element (linear hats, Galerkin, backward Euler)
+  function finiteElement(){ return bsFEM(K,r,sigma,T,Smax,nS,nT)[mS0]; }
 
   // Monte Carlo
   function monteCarlo(N){
@@ -3772,25 +3738,30 @@ print(f"Crank-Nicolson price: {price:.4f}")`,
 finite_volume: `import numpy as np
 
 def finite_volume(S0, K, r, sigma, T, n_cells=60, S_max=None):
+    """Conservative form: V_t = d/dS[0.5 sigma^2 S^2 V' + (r - sigma^2) S V] - (2r - sigma^2) V"""
     S_max = S_max or 3*K
     dS = S_max/n_cells
-    Sc = (np.arange(n_cells) + 0.5)*dS          # cell-center prices
-    V = np.maximum(Sc - K, 0.0)                 # cell averages
+    Sf = np.arange(n_cells+1)*dS                # face prices
+    Sc = Sf[:-1] + dS/2                         # cell-center prices
+    lo, hi = np.maximum(Sf[:-1], K), np.maximum(Sf[1:], K)
+    V = ((hi-K)**2 - (lo-K)**2) / (2*dS)        # exact cell averages of the payoff
 
-    dt = 0.4/(sigma**2 * n_cells**2)
-    n_T = max(30, int(np.ceil(T/dt)))
+    n_T = max(30, int(np.ceil(T*sigma**2*n_cells**2/0.8)))
     dt = T/n_T
+    flux = np.zeros(n_cells+1)                  # no flux through S = 0
 
     for step in range(n_T):
-        diff = sigma**2 * Sc[1:-1]**2 * (V[2:] - 2*V[1:-1] + V[:-2]) / dS**2
-        drift = r * Sc[1:-1] * (V[2:] - V[:-2]) / (2*dS)
-        V_new = V.copy()
-        V_new[1:-1] = V[1:-1] + dt*(0.5*diff + drift - r*V[1:-1])
-        V_new[0] = 0.0
-        V_new[-1] = S_max - K*np.exp(-r*(step+1)*dt)
-        V = V_new
+        S = Sf[1:-1]
+        flux[1:-1] = (0.5*sigma**2*S**2*(V[1:]-V[:-1])/dS
+                      + (r-sigma**2)*S*(V[1:]+V[:-1])/2)
+        V = V + dt*((flux[1:]-flux[:-1])/dS - (2*r-sigma**2)*V)
+        V[-1] = Sc[-1] - K*np.exp(-r*(step+1)*dt)
 
-    return np.interp(S0, Sc, V)
+    # integrate the cell averages, then differentiate a cubic fit at S0
+    total = np.concatenate(([0.0], np.cumsum(V)*dS))
+    i = np.clip(int(round(S0/dS)), 2, n_cells-2)
+    fit = np.polyfit(Sf[i-2:i+3]-S0, total[i-2:i+3], 4)
+    return fit[-2]
 
 # ---- Example: run it ----
 S0, K, r, sigma, T = 100, 100, 0.03, 0.25, 1.0
@@ -3801,25 +3772,26 @@ finite_element: `import numpy as np
 from scipy.linalg import solve_banded
 
 def finite_element(S0, K, r, sigma, T, n_elem=30, n_T=40, S_max=None):
-    """Linear ('hat') basis functions, backward-Euler in time."""
+    """Galerkin method: linear 'hat' functions, backward Euler in time."""
     S_max = S_max or 3*K
-    h, dt = S_max/n_elem, T/n_T
+    h, dt, s2 = S_max/n_elem, T/n_T, sigma**2
     S = np.linspace(0, S_max, n_elem+1)
     V = np.maximum(S - K, 0.0)
 
     i = np.arange(1, n_elem)
-    Si = i*h
-    stiff = sigma**2 * Si**2 / h**2
-    conv = r * Si / (2*h)
-    a = -dt*(0.5*stiff - conv)
-    b = 1 + dt*(stiff + r)
-    c = -dt*(0.5*stiff + conv)
+    k = lambda e: h*((e+1.0)**3 - e**3)/3       # integral of S^2/h^2 over element e
+    left, right = h*((i-1)/2 + 1/3), h*(i/2 + 1/6)
+    m_off, m_dia = h/6, 4*h/6                   # mass matrix
+
+    a = m_off + dt*(-0.5*s2*k(i-1) + (r-s2)*left + r*m_off)
+    b = m_dia + dt*(0.5*s2*(k(i-1)+k(i)) - (r-s2)*(left-right) + r*m_dia)
+    c = m_off + dt*(-0.5*s2*k(i) - (r-s2)*right + r*m_off)
     ab = np.zeros((3, n_elem-1))
     ab[0,1:], ab[1,:], ab[2,:-1] = c[:-1], b, a[1:]
 
     for step in range(n_T):
         bdN = S_max - K*np.exp(-r*(step+1)*dt)
-        d = V[1:-1].copy()
+        d = m_off*V[:-2] + m_dia*V[1:-1] + m_off*V[2:]
         d[-1] -= c[-1]*bdN
         interior = solve_banded((1,1), ab, d)
         V = np.concatenate(([0.0], interior, [bdN]))
@@ -7143,7 +7115,7 @@ function renderPythonSection(root){
     div.dataset.id = eq.id;
     div.dataset.category = eq.category;
     div.dataset.haystack = (
-      eq.name + ' ' + catMeta(eq.category).label + ' ' + eq.interpretation + ' ' +
+      eq.name + ' ' + catMeta(eq.category).label + ' ' + eq.interp + ' ' +
       eq.related.join(' ') + ' ' + eq.vars.map(v=>v[1]).join(' ') + ' ' + (eq.tab||'')
     ).toLowerCase();
     div.style.marginBottom = '12px';
@@ -7164,7 +7136,7 @@ function renderPythonSection(root){
       <div class="eq">${eq.expr}</div>
       <p style="font-size:12.3px; color:var(--text-dim); margin-bottom:6px; font-family:var(--font-mono);">Variables</p>
       <div style="margin-bottom:12px;">${varsHtml}</div>
-      <p><strong>Interpretation —</strong> ${eq.interpretation}</p>
+      <p><strong>Interpretation —</strong> ${eq.interp}</p>
       <div class="pill-row" style="margin-top:10px;">${relatedHtml}</div>
       <div style="font-size:11px; color:var(--text-dim); font-family:var(--font-mono); margin-top:10px;">↳ ${eq.tab}</div>
     `;

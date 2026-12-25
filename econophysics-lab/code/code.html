@@ -6117,8 +6117,8 @@ class RiskAnalysis:
     @staticmethod
     def sortino_ratio(returns: pd.Series, risk_free_rate: float) -> float:
         excess = returns - risk_free_rate / TRADING_DAYS_PER_YEAR
-        downside = returns[returns < 0]
-        downside_std = downside.std()
+        # target semideviation: averaged over ALL days, gains count as zero
+        downside_std = float(np.sqrt((excess.clip(upper=0) ** 2).mean()))
         if not downside_std:
             return 0.0
         return float(np.sqrt(TRADING_DAYS_PER_YEAR) * excess.mean() / downside_std)
@@ -6244,7 +6244,8 @@ class Backtester:
         signal = pd.Series(0, index=df.index)
         signal[sma_fast > sma_slow] = 1
         signal[sma_fast <= sma_slow] = 0
-        return signal.diff().fillna(0)  # +1 = buy, -1 = sell, 0 = hold
+        # shift(1): a signal seen at today's close is traded at the next close (no look-ahead)
+        return signal.diff().shift(1).fillna(0)  # +1 = buy, -1 = sell, 0 = hold
 
     def run(self, df: pd.DataFrame, signals: pd.Series) -> Dict:
         cash = self.initial_capital

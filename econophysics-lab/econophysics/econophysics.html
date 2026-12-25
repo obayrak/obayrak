@@ -58,8 +58,9 @@ body{
 ::-webkit-scrollbar-thumb{background:var(--line); border-radius:6px;}
 
 /* ===== layout shell ===== */
-.app{ display:grid; grid-template-columns: 268px 1fr; min-height:100vh; }
-@media (max-width: 900px){ .app{ grid-template-columns: 1fr; } }
+.app{ display:grid; grid-template-columns: 268px minmax(0,1fr); min-height:100vh; }
+.eqn, .panel{ overflow-x:auto; }
+@media (max-width: 900px){ .app{ grid-template-columns: minmax(0,1fr); } }
 
 /* ===== sidebar ===== */
 .sidebar{
@@ -719,8 +720,8 @@ function drawStatsDemo(){
   }
   $('#statKurtG').textContent = kurtosis(g).toFixed(2);
   $('#statKurtT').textContent = kurtosis(t).toFixed(2);
-  $('#statMaxG').textContent = Math.max(...g.map(Math.abs)).toFixed(2)+'σ';
-  $('#statMaxT').textContent = Math.max(...t.map(Math.abs)).toFixed(2)+'σ';
+  $('#statMaxG').textContent = (Math.max(...g.map(Math.abs))/std(g)).toFixed(2)+'σ';
+  $('#statMaxT').textContent = (Math.max(...t.map(Math.abs))/std(t)).toFixed(2)+'σ';
 
   function histogram(arr, bins, range){
     const [lo,hi] = range;
@@ -990,7 +991,7 @@ function drawLogisticDemo(){
   const {ctx,w,h} = hidpi(canvas);
   ctx.clearRect(0,0,w,h);
   drawGrid(ctx,w,h,40);
-  let x = 0.5;
+  let x = 0.4; // not 0.5: at r = 4 that lands exactly on 1 and then on 0
   const n = 120, path=[];
   for(let i=0;i<n;i++){ x = r*x*(1-x); path.push(x); }
   ctx.strokeStyle = getCSS('--ion'); ctx.lineWidth=1.8;
@@ -2228,7 +2229,7 @@ function paretoTopShare(p, alpha){
   return Math.pow(p, (alpha-1)/alpha);
 }
 function paretoGiniTheo(alpha){
-  return alpha > 0.5 ? 1/(2*alpha-1) : NaN;
+  return alpha > 1 ? 1/(2*alpha-1) : 1; // α ≤ 1: infinite mean, Gini → 1
 }
 
 SECTION_BUILDERS['pareto'] = function(sec){
@@ -2617,7 +2618,9 @@ function runVolatilitySim(){
   const mode = $('#volMode').value;
   const sigmaLR = +$('#volSigmaLR').value;
   const alpha = +$('#volAlpha').value;
-  const beta = +$('#volBeta').value;
+  // stationarity needs α + β < 1; otherwise the variance grows without limit
+  const capped = alpha + (+$('#volBeta').value) >= 1;
+  const beta = capped ? 0.995-alpha : +$('#volBeta').value;
   const T = +$('#volT').value;
 
   const persistence = alpha+beta;
@@ -2642,7 +2645,7 @@ function runVolatilitySim(){
 
   const realizedSigma = std(Array.from(returns));
 
-  $('#volPersistence').textContent = persistence.toFixed(3);
+  $('#volPersistence').textContent = persistence.toFixed(3)+(capped ? ` (β limited to ${beta.toFixed(3)}: α+β must stay below 1)` : '');
   $('#volHalfLife').textContent = isFinite(halfLife) ? halfLife.toFixed(1) : '∞';
   $('#volSigmaTarget').textContent = sigmaLR.toFixed(4);
   $('#volSigmaRealized').textContent = realizedSigma.toFixed(4);
@@ -4514,15 +4517,16 @@ function isingEnergyPerSpin(spins, L, J, h){
 }
 /* Run a lattice to approximate equilibrium at (J,h,T), returning <M> and <M^2> for susceptibility */
 function isingEquilibrate(L, J, h, T, burnIn, measureSweeps){
-  const spins = isingInitLattice(L, 0.5);
+  // start ordered: a random start gets stuck in stripes below T_c
+  const spins = isingInitLattice(L, 1);
   for(let s=0;s<burnIn;s++) isingSweep(spins, L, J, h, T);
-  let sumM=0, sumM2=0;
+  let sumAbs=0, sumM2=0;
   for(let s=0;s<measureSweeps;s++){
     isingSweep(spins, L, J, h, T);
     const m = isingMagnetization(spins);
-    sumM += m; sumM2 += m*m;
+    sumAbs += Math.abs(m); sumM2 += m*m; // |M|: a finite lattice flips sign as a whole
   }
-  return { meanM: sumM/measureSweeps, meanM2: sumM2/measureSweeps, spins };
+  return { absM: sumAbs/measureSweeps, meanM2: sumM2/measureSweeps, spins };
 }
 
 const ISING_TC = 2/Math.log(1+Math.SQRT2); // ≈ 2.269, in units of J/k, h=0
@@ -4603,7 +4607,7 @@ SECTION_BUILDERS['ising'] = function(sec){
 
     <div class="panel">
       <div class="panel-title"><h3>Magnetization &amp; Susceptibility vs. Temperature</h3><span class="tag gold">Phase Transition</span></div>
-      <p style="margin-bottom:10px">Equilibrates a fresh lattice at many temperatures (h fixed at 0) and measures average magnetization and susceptibility $\\chi = (\\langle M^2\\rangle - \\langle M\\rangle^2)N/T$. $\\chi$ peaking sharply at $T_c$ is the hallmark of critical behavior.</p>
+      <p style="margin-bottom:10px">Equilibrates a fresh lattice at many temperatures (h fixed at 0) and measures average |magnetization| and susceptibility $\\chi = (\\langle M^2\\rangle - \\langle |M|\\rangle^2)N/T$. $\\chi$ peaking near $T_c$ is the hallmark of critical behavior.</p>
       <div class="controls">
         <div class="ctrl"><label>Sweep lattice size <span class="val" id="isSweepLVal">24</span></label>
           <input type="range" id="isSweepL" min="10" max="40" step="2" value="24"></div>
@@ -4746,14 +4750,14 @@ function isingRunTSweep(){
   if(!canvas) return;
   const L = +$('#isSweepL').value;
   const J = +$('#isJ').value;
-  const numT = 24, burnIn = 60, measureSweeps = 60;
+  const numT = 24, burnIn = 120, measureSweeps = 160;
   const Tmin = 0.5, Tmax = 5.0;
   const curve = [];
   for(let i=0;i<numT;i++){
     const T = Tmin + (i/(numT-1))*(Tmax-Tmin);
-    const {meanM, meanM2} = isingEquilibrate(L, J, 0, T, burnIn, measureSweeps);
-    const chi = (meanM2 - meanM*meanM) * (L*L) / Math.max(T,1e-6);
-    curve.push({T, absM: Math.abs(meanM), chi});
+    const {absM, meanM2} = isingEquilibrate(L, J, 0, T, burnIn, measureSweeps);
+    const chi = (meanM2 - absM*absM) * (L*L) / Math.max(T,1e-6);
+    curve.push({T, absM, chi, J});
   }
   _isingTCurve = curve;
   isingDrawTSweep(curve);
@@ -4773,7 +4777,8 @@ function isingDrawTSweep(curve){
   const Yc = v => h-16 - (v/maxChi)*(h-26);
 
   ctx.strokeStyle = getCSS('--crash'); ctx.setLineDash([5,4]); ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(X(ISING_TC),0); ctx.lineTo(X(ISING_TC),h-16); ctx.stroke();
+  const Tc = ISING_TC*(curve[0].J||1); // T_c scales with J
+  ctx.beginPath(); ctx.moveTo(X(Tc),0); ctx.lineTo(X(Tc),h-16); ctx.stroke();
   ctx.setLineDash([]);
 
   ctx.strokeStyle = getCSS('--ion'); ctx.lineWidth = 2.2;
@@ -4790,7 +4795,7 @@ function isingDrawTSweep(curve){
   ctx.fillText('T = '+Tmin.toFixed(1), 4, h-4);
   ctx.fillText('T = '+Tmax.toFixed(1), w-40, h-4);
   ctx.fillStyle = getCSS('--crash');
-  ctx.fillText('T꜀', clamp(X(ISING_TC)-8,0,w-16), 12);
+  ctx.fillText('T꜀', clamp(X(Tc)-8,0,w-16), 12);
 }
 
 
@@ -5207,8 +5212,8 @@ function riskSortino(returns, rfAnnual, dt){
   const rfDaily = rfAnnual*dt;
   const excess = Array.from(returns).map(r=> r-rfDaily);
   const m = mean(excess);
-  const downside = excess.filter(r=> r<0);
-  const downsideDev = downside.length ? Math.sqrt(mean(downside.map(r=>r*r))) : 1e-9;
+  // target semideviation: averaged over ALL periods, gains count as zero
+  const downsideDev = Math.sqrt(mean(excess.map(r=> Math.min(r,0)**2)));
   return (m/(downsideDev||1e-9))*Math.sqrt(1/dt);
 }
 function riskCalmar(returns, dt, maxDD){

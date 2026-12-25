@@ -160,6 +160,15 @@ main{ flex:1 1 auto; overflow-y:auto; padding:28px 36px 80px; }
 .grid-2{ grid-template-columns:1fr 1fr; }
 .grid-3{ grid-template-columns:1fr 1fr 1fr; }
 @media (max-width:900px){ .grid-2,.grid-3{ grid-template-columns:1fr; } .sidebar{width:210px;} }
+@media (max-width:700px){
+  .topbar{ flex-wrap:wrap; height:auto; }
+  .module-switch{ max-width:100%; overflow-x:auto; }
+  .body-wrap{ flex-direction:column; }
+  .sidebar{ width:auto; max-height:170px; border-right:0; border-bottom:1px solid var(--border); padding:8px 10px; }
+  main{ min-height:0; }
+  main{ padding:18px 14px 60px; }
+  table.k{ display:block; overflow-x:auto; }
+}
 
 .chip{
   display:inline-block; font-family:var(--font-mono); font-size:10.5px;
@@ -2792,7 +2801,7 @@ function rsi(data,p=14){
   const o=[]; let gains=0, losses=0;
   for(let i=1;i<data.length;i++){
     const ch = data[i]-data[i-1];
-    if(i<=p){ if(ch>0) gains+=ch; else losses-=ch; if(i===p){ const rs=(gains/p)/((losses/p)||1e-9); o[i]=100-100/(1+rs); } else o[i]=null; continue; }
+    if(i<=p){ if(ch>0) gains+=ch; else losses-=ch; if(i===p){ gains/=p; losses/=p; const rs=gains/(losses||1e-9); o[i]=100-100/(1+rs); } else o[i]=null; continue; }
     const up = Math.max(ch,0), down = Math.max(-ch,0);
     gains = (gains*(p-1)+up)/p; losses = (losses*(p-1)+down)/p;
     const rs = gains/(losses||1e-9);
@@ -17837,7 +17846,9 @@ def backtest_ma_crossover(close, fast=12, slow=40):
 
     trades = position.diff().fillna(0) != 0
     n_trades = int(trades.sum())
-    win_rate = (strategy_returns[trades.shift(-1).fillna(False)] > 0).mean() if n_trades else np.nan
+    trade_id = (position != position.shift()).cumsum()          # one id per holding period
+    per_trade = (1 + strategy_returns)[position != 0].groupby(trade_id).prod() - 1
+    win_rate = (per_trade > 0).mean() if len(per_trade) else np.nan
     sharpe = (strategy_returns.mean() / strategy_returns.std()) * np.sqrt(252) if strategy_returns.std() else np.nan
     running_max = equity.cummax()
     max_dd = ((equity - running_max) / running_max).min()
