@@ -1,8 +1,8 @@
-/* Offline copy of English_middle school.html only; no other page of the site is touched.
+/* Offline copy of English_middle_school.html only; no other page of the site is touched.
    The saved copy opens at once, and a newer version is fetched in the background
    for the next opening. Nothing needs changing here when the HTML is updated. */
 const CACHE='middle-school-offline';
-const PAGE=new URL('English_middle%20school.html',self.location).href;
+const PAGE=new URL('English_middle_school.html',self.location).href;
 const FILES=[PAGE,...['middle-school.webmanifest','middle-school-icon-192.png','middle-school-icon-512.png'].map(f=>new URL(f,self.location).href)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));

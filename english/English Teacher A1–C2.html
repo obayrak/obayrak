@@ -4,7 +4,7 @@
 <title>English Teacher A1–C2</title>
 <meta name="claude:search" content="A complete English learning app for CEFR levels A1 to C2, built for Turkish speakers. It has reading with tap-any-word lookup, grammar, flashcards, listening, shadowing, writing with AI feedback, an AI conversation partner, exam practice and progress reports. Works like Duolingo or Busuu, with light and dark themes.">
 <meta name="theme-color" content="#3b6cf6">
-<link rel="manifest" href="teacher.webmanifest"><link rel="apple-touch-icon" href="teacher-icon-192.png"><meta name="apple-mobile-web-app-title" content="English A1-C2">
+<link rel="manifest" href="teacher.webmanifest"><link rel="apple-touch-icon" href="teacher-icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="English A1-C2">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","shortcuts","menu-bar"]}</script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--card2:#f7f8fc;--tx:#1b2232;--mu:#5f6982;--pr:#3b6cf6;--prt:#fff;--pr2:#eaf0ff;--ok:#138a4e;--okbg:#e8f7ee;--bad:#c8372f;--badbg:#fdeeed;--warn:#fff7e0;--warnbd:#f2d48a;--bd:#e1e6f0;--sh:0 1px 2px rgba(20,30,60,.04),0 6px 18px rgba(20,30,60,.06);--r:14px;--fs:19px;--A1:#17a35a;--A2:#0d97a5;--B1:#3b6cf6;--B2:#7c4ddb;--C1:#dd6f12;color-scheme:light}
@@ -4518,28 +4518,54 @@ render();
 (()=>{
 let installEvt=null,insDone=false;
 const framed=window.top!==window.self;
-const insShow=()=>/^http/.test(location.protocol)&&!insDone&&navigator.standalone!==true&&!matchMedia('(display-mode: standalone)').matches;
-function insHelp(){
- const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/.test(navigator.userAgent);
- const li=ios?['Open this page in <b>Safari</b>.<br><small>Bu sayfayı Safari ile aç.</small>','Tap <b>Share</b> (square with an arrow).<br><small>Paylaş düğmesine dokun.</small>','Choose <b>Add to Home Screen</b>, then <b>Add</b>.<br><small>“Ana Ekrana Ekle”, sonra “Ekle”.</small>']
-  :and?['Open this page in <b>Chrome</b>, not inside WhatsApp or Instagram.<br><small>Bu sayfayı Chrome ile aç (WhatsApp veya Instagram içinde değil).</small>','Tap <b>⋮</b> at the top right.<br><small>Sağ üstteki ⋮ simgesine dokun.</small>','Choose <b>Install app</b> or <b>Add to Home screen</b>.<br><small>“Uygulamayı yükle” veya “Ana ekrana ekle”.</small>']
-  :['Open this page in <b>Chrome</b> or <b>Edge</b>.<br><small>Bu sayfayı Chrome veya Edge ile aç.</small>','Click the install icon in the address bar, or open the browser menu.<br><small>Adres çubuğundaki yükle simgesine tıkla ya da tarayıcı menüsünü aç.</small>'];
- const d=document.createElement('dialog');d.setAttribute('aria-labelledby','insT');
- d.style.cssText='max-width:380px;width:calc(100% - 32px);box-sizing:border-box;border:0;border-radius:16px;padding:20px;background:#fff;color:#1f2a44;font:16px/1.45 system-ui,sans-serif;box-shadow:0 12px 40px #0006';
- d.innerHTML='<b id="insT" style="font-size:19px">📲 Install the app · Uygulamayı kur</b><ol style="padding-left:22px;margin:14px 0">'+li.map(x=>'<li style="margin:10px 0">'+x+'</li>').join('')+'</ol><p style="margin:0 0 14px"><small>Already installed? Open it from its icon. · Zaten kuruluysa simgesinden aç.</small></p><button type="button" style="min-height:44px;width:100%;display:block;text-align:center;border:0;border-radius:10px;background:#1f2a44;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer">OK · Tamam</button>';
- d.querySelector('button').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();document.body.append(d);d.showModal()}
-function insTap(){if(framed){window.open(location.href.split('#')[0]+'#set','_blank');return}const e=installEvt;if(!e)return insHelp();installEvt=null;e.prompt();e.userChoice.then(r=>{if(r.outcome==='accepted')insDone=true;insPlace()}).catch(()=>{})}
+const insShow=()=>!insDone&&navigator.standalone!==true&&!matchMedia('(display-mode: standalone)').matches;
+const insIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),insAND=/Android/.test(navigator.userAgent),insWEB=/^http/.test(location.protocol);
+let insRedraw=null;
+/* Steps for one kind of phone: 'a' = Android, 'i' = iPhone / iPad. Android also gets a direct button as soon as Chrome offers the install. */
+function insHelp(kind){
+ const d=document.createElement('dialog'),btn='min-height:44px;width:100%;display:block;text-align:center;border:0;border-radius:10px;font:700 16px system-ui,sans-serif;cursor:pointer;margin-top:10px;';
+ d.setAttribute('aria-labelledby','insT');
+ d.style.cssText='max-width:400px;width:calc(100% - 32px);box-sizing:border-box;border:0;border-radius:16px;padding:20px;background:#fff;color:#1f2a44;font:16px/1.45 system-ui,sans-serif;box-shadow:0 12px 40px #0006';
+ const draw=()=>{
+  const ios=kind==='i',here=ios?insIOS:insAND,li=ios?[['Open this page in <b>Safari</b>.','Bu sayfayı Safari ile aç.'],['Tap <b>Share</b> (square with an arrow). If you can’t see it, tap <b>•••</b> first.','Paylaş düğmesine dokun. Göremiyorsan önce üç noktaya dokun.'],['Choose <b>Add to Home Screen</b>, then <b>Add</b>.','“Ana Ekrana Ekle”, sonra “Ekle”.']]
+   :[['Open this page in <b>Chrome</b>, not inside WhatsApp or Instagram.','Bu sayfayı Chrome ile aç (WhatsApp veya Instagram içinde değil).'],['Tap <b>⋮</b> at the top right.','Sağ üstteki ⋮ simgesine dokun.'],['Choose <b>Install app</b> or <b>Add to Home screen</b>.','“Uygulamayı yükle” veya “Ana ekrana ekle”.']];
+  const tab=(k,x)=>'<button type="button" data-k="'+k+'" aria-pressed="'+(k===kind)+'" style="'+btn+'flex:1;margin:0;'+(k===kind?'background:#1f2a44;color:#fff':'background:#e8ecf5;color:#1f2a44')+'">'+x+'</button>';
+  d.innerHTML='<b id="insT" style="font-size:19px">📲 Install the app · Uygulamayı kur</b><div style="display:flex;gap:8px;margin:14px 0">'+tab('a','🤖 Android')+tab('i','🍎 iPhone OS')+'</div>'
+   +(!insWEB?'<p style="margin:0 0 10px"><b>This is a file on your computer. Open the website on your phone first.</b><br><small>Bu, bilgisayarındaki bir dosya. Önce telefonunda web sitesini aç.</small></p>':!here?'<p style="margin:0 0 10px"><b>Do this on your phone.</b> Copy the link and open it there.<br><small>Bunu telefonunda yap. Bağlantıyı kopyala ve orada aç.</small></p>':'')
+   +(!ios&&insAND&&installEvt?'<button type="button" data-now style="'+btn+'background:#138a4e;color:#fff">📲 Install now · Şimdi kur</button><p style="margin:14px 0 0"><small>No window? Follow these steps. · Pencere açılmazsa:</small></p>':'')
+   +'<ol style="padding-left:22px;margin:10px 0">'+li.map(x=>'<li style="margin:10px 0">'+x[0]+'<br><small>'+x[1]+'</small></li>').join('')+'</ol><p style="margin:0"><small>Already installed? Open it from its icon. · Zaten kuruluysa simgesinden aç.</small></p>'
+   +(insWEB&&!here?'<button type="button" data-copy style="'+btn+'background:#e8ecf5;color:#1f2a44">🔗 Copy link · Bağlantıyı kopyala</button>':'')
+   +'<button type="button" data-ok style="'+btn+'background:#1f2a44;color:#fff">OK · Tamam</button>';
+  d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;draw()});
+  d.querySelector('[data-ok]').onclick=()=>d.close();
+  const now=d.querySelector('[data-now]'),cp=d.querySelector('[data-copy]');
+  if(now)now.onclick=()=>{d.close();insAsk()};
+  if(cp)cp.onclick=()=>{const u=location.origin+location.pathname+'?install='+(kind==='i'?'iphone':'android'),ok=()=>{cp.textContent='✅ Copied · Kopyalandı'},no=()=>prompt('Copy the link · Bağlantıyı kopyala',u);try{navigator.clipboard.writeText(u).then(ok,no)}catch(e){no()}}};
+ draw();insRedraw=draw;
+ d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>{insRedraw=null;d.remove()};document.body.append(d);d.showModal()}
+function insAsk(){const e=installEvt;if(!e)return;installEvt=null;e.prompt();e.userChoice.then(r=>{if(r.outcome==='accepted')insDone=true;insFresh()}).catch(()=>{})}
+/* The two phone buttons, plus one for this computer when its browser offers an install. */
+function insBtns(box,cls){
+ const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+ const add=(x,f)=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=x;b.onclick=f;row.append(b)};
+ add('🤖 Android',()=>insTap('a'));add('🍎 iPhone OS',()=>insTap('i'));
+ if(installEvt&&!insAND&&!insIOS)add('💻 This computer · Bu bilgisayar',insAsk);
+ box.append(row)}
+const insFresh=()=>{const c=document.getElementById('insCard');if(c)c.remove();insPlace();if(insRedraw)insRedraw()};
+/* A link ending in ?install=android or ?install=iphone opens the steps at once. The ending is then removed, so the home screen icon gets the plain address. */
+function insLink(){const m=/[?&]install=(android|iphone)\b/.exec(location.search);if(!m)return;try{history.replaceState(history.state,'',location.pathname+location.hash)}catch(e){}if(insShow()||!insWEB)insTap(m[1]==='iphone'?'i':'a')}
+function insTap(k){if(framed){window.open(location.href.split(/[?#]/)[0]+'?install='+(k==='i'?'iphone':'android'),'_blank');return}if(k==='a'&&insAND&&installEvt)return insAsk();insHelp(k)}
 function insPlace(){
  const old=document.getElementById('insCard'),h=[...document.querySelectorAll('h1')].find(x=>x.textContent==='Settings');
  if(!h||!insShow()){if(old)old.remove();return}
  if(old)return;
  const c=document.createElement('div');c.className='card';c.id='insCard';
- c.innerHTML='<h3>Install the app · Uygulamayı kur</h3><p class="mu sm">Opens from your home screen and works offline after the first online visit. · Ana ekrandan açılır; ilk çevrim içi açılıştan sonra internetsiz de çalışır.</p><button type="button" class="p">📲 Install app · Uygulamayı kur</button>';
- c.querySelector('button').onclick=insTap;h.after(c)}
+ c.innerHTML='<h3>Install the app · Uygulamayı kur</h3><p class="mu sm">Opens from your home screen and works offline after the first online visit. · Ana ekrandan açılır; ilk çevrim içi açılıştan sonra internetsiz de çalışır.</p>';
+ insBtns(c,'p');h.after(c)}
 new MutationObserver(insPlace).observe($('m'),{childList:true});
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e});
-window.addEventListener('appinstalled',()=>{insDone=true;installEvt=null;insPlace()});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;insFresh()});
+window.addEventListener('appinstalled',()=>{insDone=true;installEvt=null;insFresh()});
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register("teacher-sw.js",{scope:location.pathname}).catch(()=>{});
-insPlace();
+insPlace();insLink();
 })();
 </script></body></html>
