@@ -51,9 +51,8 @@
     var e=siteRoot+'english/', tab=' target="_blank" rel="noopener"';
     var items=[
       ['English_middle_school.html','English Middle School',tab],
-      ['english-teacher/index.html','English Teacher A1\u2013C2',''],
-      ['academy/index.html','English Academy',''],
-      ['english-academy/index.html','English Academy (Phone app)',tab],
+      ['english-teacher/index.html','English High School',''],
+      ['english-academy/index.html','English Academy',tab],
       ['reading/index.html','Graded Reading Library','']
     ];
     var li=document.createElement('li');
